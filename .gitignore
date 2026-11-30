@@ -59,6 +59,3 @@ mobile/build/
 # Private uploaded documents (served only through the authenticated API)
 storage/
 backend/storage/
-
-# Cloudflare Wrangler local state
-.wrangler/
