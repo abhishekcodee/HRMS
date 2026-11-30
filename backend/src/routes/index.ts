@@ -19,6 +19,8 @@ import { calendarModule } from '../modules/calendar/index.js';
 import { masterRouter } from './master.routes.js';
 import { lifecycleRouter } from '../modules/lifecycle/lifecycleRoutes.js';
 import { printRouter } from '../modules/documentManagement/printFormats.js';
+import { jobOfferRouter, publicOfferRouter } from '../modules/documentManagement/jobOffers.js';
+import { publicLinkRateLimiter } from '../security/rateLimiter.js';
 import { payrollRouter } from './payroll.routes.js';
 import { zktecoRouter } from './zkteco.routes.js';
 import { chatRouter } from '../modules/chat/index.js';
@@ -120,6 +122,8 @@ v1Router.use('/', healthRouter);
 
 // Public, token-protected endpoints (no JWT): live Excel attendance feed and the payroll cron trigger
 v1Router.get('/attendance-feed/:token', attendanceFeedHandler);
+// Candidates answer job offers through their private link (no login)
+v1Router.use('/public/offers', publicLinkRateLimiter, publicOfferRouter);
 v1Router.get('/payroll-cron', payrollCronHandler);
 v1Router.post('/payroll-cron', payrollCronHandler);
 
@@ -207,6 +211,7 @@ v1Router.use('/payroll', authenticateToken, tenantMiddleware, demoGuard, payroll
 v1Router.use('/lifecycle', authenticateToken, tenantMiddleware, demoGuard, lifecycleRouter);
 // Print formats: printable pages for records (leave, expense claim, F&F, checklists)
 v1Router.use('/print', authenticateToken, tenantMiddleware, printRouter);
+v1Router.use('/job-offers', authenticateToken, tenantMiddleware, jobOfferRouter);
 v1Router.use('/documents', authenticateToken, tenantMiddleware, documentsModule.router);
 v1Router.use('/notifications', authenticateToken, tenantMiddleware, notificationsModule.router);
 v1Router.use('/reports', authenticateToken, tenantMiddleware, reportsModule.router);

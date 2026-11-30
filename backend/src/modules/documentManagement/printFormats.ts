@@ -14,12 +14,14 @@ import { AuthRequest, requireRole } from '../../middleware/authMiddleware.js';
 import { getTenantId } from '../../middleware/tenantMiddleware.js';
 import { isHr, requireHr } from '../../security/accessControl.js';
 import { renderTemplate, validateTemplate, escapeHtml } from './templateEngine.js';
+import { salaryBreakup } from './documentData.js';
 
 export const RECORD_TYPES = {
   LEAVE_APPLICATION: 'Leave Application',
   EXPENSE_CLAIM: 'Expense Claim',
   FULL_AND_FINAL: 'Full & Final Settlement',
   LIFECYCLE: 'Onboarding / Exit Checklist',
+  JOB_OFFER: 'Job Offer Letter',
 } as const;
 export type RecordType = keyof typeof RECORD_TYPES;
 
@@ -108,6 +110,29 @@ export const DEFAULT_FORMATS: Record<RecordType, string> = {
 </table>
 {% if process.exit_interview %}<h2>Exit interview</h2><p>Reason for leaving: {{ process.exit_interview.reason }}{% if process.exit_interview.rating %} · Overall rating {{ process.exit_interview.rating }}/5{% endif %}</p>{% endif %}
 <div class="sign"><div>Employee</div><div>HR</div></div>
+</div>`,
+  JOB_OFFER: `<div class="pf">
+<div class="right muted">{{ offer.date | date }}</div>
+<p>{{ offer.candidate_name }}{% if offer.candidate_email %}<br><span class="muted">{{ offer.candidate_email }}</span>{% endif %}</p>
+<h1>Offer of Employment</h1>
+<p>Dear {{ offer.candidate_name }},</p>
+<p>We are pleased to offer you the position of <strong>{{ offer.designation }}</strong>{% if offer.department %} in our {{ offer.department }} team{% endif %} at {{ company.name }}{% if offer.location %}, {{ offer.location }}{% endif %}. We would like you to join us on <strong>{{ offer.joining_date | date("DD MMMM YYYY") }}</strong>.</p>
+<p>Your annual cost to company will be <strong>{{ offer.annual_ctc | currency }}</strong> ({{ offer.annual_ctc | words }}).</p>
+{% if salary_breakup %}
+<h2>Salary breakup</h2>
+<table>
+  <tr><th>Component</th><th class="right">Monthly</th><th class="right">Annual</th></tr>
+  {% for row in salary_breakup %}<tr><td>{{ row.component }}</td><td class="right">{{ row.monthly | currency }}</td><td class="right">{{ row.annual | currency }}</td></tr>{% endfor %}
+  <tr><th>Total</th><th class="right">{{ salary_breakup | sum("monthly") | currency }}</th><th class="right">{{ salary_breakup | sum("annual") | currency }}</th></tr>
+</table>
+{% endif %}
+{% if terms %}
+<h2>Terms of this offer</h2>
+<ol>{% for t in terms %}<li><strong>{{ t.title }}</strong>{% if t.description %}: {{ t.description | nl2br }}{% endif %}</li>{% endfor %}</ol>
+{% endif %}
+{% if offer.valid_until %}<p>This offer is valid until {{ offer.valid_until | date("DD MMMM YYYY") }}.</p>{% endif %}
+<p>We look forward to welcoming you.</p>
+<div class="sign"><div>{{ offer.signatory | default("Authorised Signatory") }}<br><span class="muted">{{ company.name }}</span></div><div>Accepted by {{ offer.candidate_name }}</div></div>
 </div>`,
 };
 
@@ -285,6 +310,38 @@ const LOADERS: Record<RecordType, (id: string) => Promise<Loaded | null>> = {
       },
     };
   },
+  async JOB_OFFER(id) {
+    let o: any;
+    try {
+      const [r]: any = await pool.query('SELECT * FROM job_offers WHERE id = ?', [id]);
+      o = r[0];
+    } catch {
+      return null;
+    }
+    if (!o) return null;
+    const [c]: any = await pool.query('SELECT name FROM companies WHERE id <=> ? LIMIT 1', [o.company_id]);
+    let terms: any[] = [];
+    try {
+      terms = JSON.parse(o.terms_json || '[]');
+    } catch {
+      terms = [];
+    }
+    const ctc = Number(o.annual_ctc) || 0;
+    return {
+      companyId: o.company_id,
+      ownerId: null,
+      title: `Offer letter ${o.candidate_name}`,
+      data: {
+        company: { name: c[0]?.name || '' },
+        offer: {
+          candidate_name: o.candidate_name, candidate_email: o.candidate_email, designation: o.designation, department: o.department, location: o.location,
+          joining_date: o.joining_date, annual_ctc: ctc, date: iso(o.sent_at || o.created_at), valid_until: o.valid_until, signatory: o.signatory, status: o.status,
+        },
+        terms,
+        salary_breakup: await salaryBreakup(o.company_id, null, ctc / 12),
+      },
+    };
+  },
 };
 
 const SAMPLE: Record<RecordType, Record<string, any>> = {
@@ -292,7 +349,22 @@ const SAMPLE: Record<RecordType, Record<string, any>> = {
   EXPENSE_CLAIM: { employee: { name: 'Asha Rao', code: 'EMP014' }, claim: { title: 'Mumbai client visit', created: '2026-11-28', status: 'APPROVED', total_claimed: 6500, total_sanctioned: 6100, advance_adjusted: 5000, payable: 1100, lines: [{ date: '2026-11-20', type: 'Travel', description: 'Train', amount: 4200, sanctioned: 4200 }, { date: '2026-11-21', type: 'Food & Meals', description: '', amount: 1400, sanctioned: 1000 }] } },
   FULL_AND_FINAL: { ff: { employee_name: 'Vikram Singh', employee_code: 'EMP004', joining_date: '2023-04-10', last_working_date: '2026-12-31', status: 'DRAFT', created: '2027-01-05', pending_salary_days: 31, pending_salary_amount: 61000, leave_encashment_days: 8, leave_encashment_amount: 10400, gratuity_years: 3, gratuity_amount: 0, bonus_amount: 5000, notice_recovery: 9000, loan_recovery: 0, other_recovery: 0, total_earnings: 76400, total_recoveries: 9000, net: 67400 } },
   LIFECYCLE: { employee: { name: 'Sneha Reddy', code: 'EMP007' }, process: { kind: 'ONBOARDING', date: '2026-12-07', done: 3, total: 4, exit_interview: null, tasks: [{ title: 'Collect documents', owner: 'HR', due: '2026-12-07', status: 'DONE' }, { title: 'Create e-mail account', owner: 'IT', due: '2026-12-07', status: 'DONE' }, { title: 'Hand over laptop', owner: 'IT', due: '2026-12-07', status: 'DONE' }, { title: '30-day check-in', owner: 'MANAGER', due: '2027-01-06', status: 'PENDING' }] } },
+  JOB_OFFER: { company: { name: 'Your Company Pvt Ltd' }, offer: { candidate_name: 'Kavya Nair', candidate_email: 'kavya@example.com', designation: 'Product Designer', department: 'Design', location: 'Pune', joining_date: '2027-01-04', annual_ctc: 960000, date: '2026-12-01', valid_until: '2026-12-10', signatory: 'Priya Sharma, Head of HR' }, terms: [{ title: 'Probation', description: 'Six months from the joining date.' }, { title: 'Notice period', description: 'Sixty days after confirmation.' }], salary_breakup: [{ component: 'Basic', monthly: 40000, annual: 480000 }, { component: 'House Rent Allowance', monthly: 16000, annual: 192000 }, { component: 'Special Allowance', monthly: 24000, annual: 288000 }] },
 };
+
+/** Render a record with its company's print format on the letterhead (used by public pages such as job offers). */
+export async function renderRecordPage(type: RecordType, id: string): Promise<{ page: string; companyId: string | null; ownerId: string | null } | null> {
+  const rec = await LOADERS[type](id);
+  if (!rec) return null;
+  const fmt = await formatFor(rec.companyId, type);
+  let body: string;
+  try {
+    body = renderTemplate(fmt.html, rec.data);
+  } catch {
+    body = renderTemplate(DEFAULT_FORMATS[type], rec.data);
+  }
+  return { page: await wrapWithLetterhead(rec.companyId, rec.title, body), companyId: rec.companyId, ownerId: rec.ownerId };
+}
 
 /* ---------------- Routes ---------------- */
 

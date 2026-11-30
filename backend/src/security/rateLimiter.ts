@@ -83,3 +83,10 @@ export const fileUploadRateLimiter = createRateLimiter({
   max: 10, // 10 file uploads per minute
   message: 'Upload rate limit exceeded. Please wait a minute before uploading more files.',
 });
+
+/** Public token links (e.g. a candidate's job-offer page): generous for real use, blocks token guessing. */
+export const publicLinkRateLimiter = createRateLimiter({
+  windowMs: 15 * 60 * 1000,
+  max: 60,
+  message: 'Too many requests. Please try again in a few minutes.',
+});

@@ -8,6 +8,8 @@ export interface AddEditEmployeeModalProps {
   isOpen: boolean;
   onClose: () => void;
   employee?: EmployeeDbRecord | null;
+  /** Values to start a new employee with (e.g. from an accepted job offer) */
+  prefill?: Record<string, any> | null;
   onSave: (data: any) => Promise<void>;
 }
 
@@ -15,6 +17,7 @@ export const AddEditEmployeeModal: React.FC<AddEditEmployeeModalProps> = ({
   isOpen,
   onClose,
   employee,
+  prefill,
   onSave
 }) => {
   const isEdit = !!employee;
@@ -144,6 +147,7 @@ export const AddEditEmployeeModal: React.FC<AddEditEmployeeModalProps> = ({
       });
     } else {
       handleGenerateId();
+      if (prefill) setFormData((prev: any) => ({ ...prev, ...prefill }));
     }
 
     setIsCustomDept(false);
@@ -157,16 +161,16 @@ export const AddEditEmployeeModal: React.FC<AddEditEmployeeModalProps> = ({
       setDepartments(depts);
       setDesignations(desigs);
 
-      if (!employee && depts.length > 0 && !formData.departmentName) {
+      if (!employee && depts.length > 0) {
         setFormData((prev: any) => ({
           ...prev,
-          departmentName: depts[0].name,
-          designation: desigs.length > 0 ? desigs[0].name : 'Senior Software Engineer'
+          departmentName: prev.departmentName || depts[0].name,
+          designation: prev.designation || (desigs.length > 0 ? desigs[0].name : 'Senior Software Engineer')
         }));
       }
     }
     loadMasterData();
-  }, [isOpen, employee]);
+  }, [isOpen, employee, prefill]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
