@@ -7,9 +7,21 @@ class SecureStorage {
   static const String keyBiometricEnabled = 'biometric_enabled';
   static const String keyServerUrl = 'server_url';
 
+  /// Live backend: reachable from any network (Wi-Fi or mobile data).
+  static const String defaultServerUrl = 'https://hrms-backend-dlez.onrender.com/api/v1';
+
+  /// Office-LAN address older versions used by default. It only works on the office Wi-Fi.
+  static const String legacyLanServerUrl = 'http://192.168.1.44:8080/api/v1';
+
   static Future<String> getServerUrl() async {
     final prefs = await SharedPreferences.getInstance();
-    return prefs.getString(keyServerUrl) ?? 'http://192.168.1.44:8080/api/v1';
+    final saved = prefs.getString(keyServerUrl);
+    if (saved == null || saved.trim().isEmpty || saved == legacyLanServerUrl) {
+      // Move installs still on the old office-only address to the live server
+      if (saved != null) await prefs.remove(keyServerUrl);
+      return defaultServerUrl;
+    }
+    return saved;
   }
 
   static Future<void> setServerUrl(String url) async {

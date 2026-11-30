@@ -1,7 +1,7 @@
 import 'secure_storage.dart';
 
 class ApiConfig {
-  static String baseUrl = 'http://192.168.1.44:8080/api/v1';
+  static String baseUrl = SecureStorage.defaultServerUrl;
 
   static Future<void> initConfig() async {
     baseUrl = await SecureStorage.getServerUrl();
@@ -12,7 +12,8 @@ class ApiConfig {
     await SecureStorage.setServerUrl(url);
   }
 
-  static const Duration timeoutDuration = Duration(seconds: 15);
+  // Generous: a sleeping cloud server can take up to a minute to answer its first request
+  static const Duration timeoutDuration = Duration(seconds: 60);
 
   // Endpoints
   static String get login => '$baseUrl/auth/login';
