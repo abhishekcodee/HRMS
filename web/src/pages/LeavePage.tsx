@@ -15,6 +15,7 @@ import {
   LeaveBalanceRecord,
   LeaveLedgerRecord,
 } from '../services/leaveApi';
+import { openPrint } from '../utils/print';
 import { leaveEngineApi, LeaveTypeBalance, LeaveTypeConfig } from '../services/leaveEngineApi';
 import {
   Button,
@@ -1000,6 +1001,22 @@ export const LeavePage: React.FC = () => {
                   </div>
                 </div>
               </div>
+            </div>
+
+            <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
+              <Button
+                variant="secondary"
+                size="sm"
+                onClick={async () => {
+                  const err = await openPrint('leave_application', viewingLeave.id);
+                  if (err) {
+                    setToastMessage({ type: 'error', text: err });
+                    setTimeout(() => setToastMessage(null), 5000);
+                  }
+                }}
+              >
+                Print / PDF
+              </Button>
             </div>
 
             {/* Contextual Action Buttons inside modal */}

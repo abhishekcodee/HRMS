@@ -1,3 +1,4 @@
+import { renderTemplate, validateTemplate } from './templateEngine';
 export interface NormalizedDocumentData {
   // Employee
   salutation: string;
@@ -163,8 +164,22 @@ export function buildNormalizedVariableMap(data: Partial<NormalizedDocumentData>
   };
 }
 
-export function interpolateTemplateString(templateStr: string, variableMap: Record<string, string>): string {
+/**
+ * Fill a template for preview. Supports the smart-template syntax ({{ value | filter }}, {% if %}, {% for %})
+ * via the same engine the server uses; falls back to plain {{variable}} replacement if the syntax is invalid.
+ * Output is plain text (React escapes it when rendering), so values are not HTML-escaped here.
+ */
+export function interpolateTemplateString(templateStr: string, variableMap: Record<string, string>, extra: Record<string, any> = {}): string {
   if (!templateStr) return '';
+  if (validateTemplate(templateStr) === null) {
+    try {
+      const data: Record<string, any> = { today: new Date().toISOString().split('T')[0] };
+      for (const [key, value] of Object.entries(variableMap)) data[key.replace(/^\{\{|\}\}$/g, '')] = value;
+      return renderTemplate(templateStr, { ...data, ...extra }, { autoescape: false });
+    } catch {
+      /* fall back to plain replacement */
+    }
+  }
   let result = templateStr;
   for (const [key, value] of Object.entries(variableMap)) {
     if (result.includes(key)) {

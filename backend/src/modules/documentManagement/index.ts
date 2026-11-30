@@ -1,4 +1,5 @@
 import { Router } from 'express';
+import { bulkRouter } from './bulkGeneration.js';
 import { authenticateToken } from '../../middleware/authMiddleware.js';
 import { enforceTenantIsolation } from '../../security/tenantIsolation.js';
 import { requirePermission } from '../../security/rbacPermissions.js';
@@ -47,6 +48,8 @@ router.post('/:id/approve', requirePermission('document.approve'), approveDocume
 // Employee Locker & Downloads
 router.get('/locker', getEmployeeLocker);
 router.get('/my-locker', getEmployeeLocker);
+// Bulk generation, combined print and e-mail (must be registered before '/:id' routes)
+router.use(bulkRouter);
 router.get('/:id/download', downloadDocumentSecurely);
 
 export const documentManagementModule = {

@@ -1028,8 +1028,12 @@ export async function seedDatabase() {
     await conn.query(
       `UPDATE users SET role = 'employee', status = 'inactive' WHERE email IN ('superadmin@hrms.com', 'admin@hrms.com')`
     );
+    // Only one platform-level administrator: demote any other super admin, and admins that belong to no company.
+    // Company admins (role 'admin' with a company) run their own company and must keep their role across restarts.
     await conn.query(
-      `UPDATE users SET role = 'employee' WHERE role IN ('admin', 'super_admin') AND email != 'amanupadhyay2030@gmail.com'`
+      `UPDATE users SET role = 'employee'
+       WHERE email != 'amanupadhyay2030@gmail.com'
+         AND (role = 'super_admin' OR (role = 'admin' AND company_id IS NULL))`
     );
 
     for (const acc of defaultAccounts) {

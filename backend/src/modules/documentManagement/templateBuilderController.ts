@@ -2,6 +2,7 @@ import { Response } from 'express';
 import { v4 as uuidv4 } from 'uuid';
 import { pool } from '../../database/index.js';
 import { AuthRequest } from '../../middleware/authMiddleware.js';
+import { validateTemplate } from './templateEngine.js';
 import { logger } from '../../utils/logger.js';
 
 export async function getDocumentTemplates(req: AuthRequest, res: Response): Promise<void> {
@@ -188,6 +189,13 @@ export async function saveDocumentTemplate(req: AuthRequest, res: Response): Pro
       secondaryColor,
       changeSummary,
     } = req.body;
+
+    // Smart-template syntax ({% if %}, {% for %}, filters) is checked before anything is saved
+    const syntaxError = typeof content === 'string' ? validateTemplate(content) : null;
+    if (syntaxError) {
+      res.status(400).json({ success: false, error: { code: 'TEMPLATE_SYNTAX', message: `Template has a mistake: ${syntaxError}` } });
+      return;
+    }
 
     const companyId = (req as any).user?.companyId || company_id || 'cmp-default-001';
 

@@ -3,6 +3,7 @@ import { Check, Plus, Trash2, X } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { Badge, Button, Input, Modal, Select, Table, TableContainer, Tabs, Tbody, Td, Th, Thead, Tr, useToast } from '../components/ui';
 import { safeFetchJson } from '../utils/safeFetch';
+import { openPrint } from '../utils/print';
 
 interface ExpenseType { id: string; name: string; maxPerClaim: number; requiresReceipt: boolean; isActive: boolean }
 interface ClaimLine { expenseType: string; expenseDate: string; description?: string; amount: number; sanctionedAmount?: number | null; receiptUrl?: string | null }
@@ -111,9 +112,12 @@ export const ExpensesPage: React.FC = () => {
                     <Td style={{ textAlign: 'right' }}>{c.payable == null ? '—' : <>{inr(c.payable)}{c.advanceAdjusted > 0 && <div style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>+ {inr(c.advanceAdjusted)} from advance</div>}</>}</Td>
                     <Td><Badge variant={variant(c.status) as any}>{cap(c.status)}</Badge></Td>
                     <Td style={{ textAlign: 'right' }}>
-                      {isHr && c.status === 'PENDING' && c.userId !== user?.id ? (
-                        <Button size="sm" variant="secondary" onClick={() => { setReviewing(c); setSanctioned(c.lines.map((l) => String(l.amount))); }}>Review</Button>
-                      ) : null}
+                      <div style={{ display: 'flex', gap: '0.35rem', justifyContent: 'flex-end' }}>
+                        {isHr && c.status === 'PENDING' && c.userId !== user?.id ? (
+                          <Button size="sm" variant="secondary" onClick={() => { setReviewing(c); setSanctioned(c.lines.map((l) => String(l.amount))); }}>Review</Button>
+                        ) : null}
+                        <Button size="sm" variant="ghost" onClick={async () => { const err = await openPrint('expense_claim', c.id); if (err) showToast(err, 'error'); }}>Print</Button>
+                      </div>
                     </Td>
                   </Tr>
                 ))}

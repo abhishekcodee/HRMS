@@ -3,6 +3,7 @@ import { Check, ChevronDown, ChevronRight, Plus, Trash2, X } from 'lucide-react'
 import { useAuth } from '../context/AuthContext';
 import { Badge, Button, Card, CardBody, Input, Modal, Select, Tabs, useToast } from '../components/ui';
 import { safeFetchJson } from '../utils/safeFetch';
+import { openPrint } from '../utils/print';
 import { EmployeeDbRecord, fetchEmployeesFromDb } from '../services/employeeApi';
 
 type Kind = 'ONBOARDING' | 'SEPARATION';
@@ -116,6 +117,9 @@ export const LifecyclePage: React.FC = () => {
             )}
             {p.kind === 'SEPARATION' && p.status === 'OPEN' && !p.exitInterview && (p.userId === user?.id || isHr) && (
               <Button size="sm" variant="secondary" onClick={() => { setInterviewFor(p); setAnswers({}); }}>Exit interview</Button>
+            )}
+            {p.tasks.length > 0 && (
+              <Button size="sm" variant="ghost" onClick={async () => { const err = await openPrint('lifecycle', p.id); if (err) showToast(err, 'error'); }}>Print</Button>
             )}
             {isHr && ['OPEN', 'PENDING_APPROVAL'].includes(p.status) && p.userId !== user?.id && (
               <Button size="sm" variant="ghost" onClick={async () => done(await api(`/processes/${p.id}`, 'PATCH', { action: 'cancel' }), 'Cancelled.')}>Cancel</Button>

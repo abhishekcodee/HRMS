@@ -6,28 +6,43 @@ import { AuthRequest } from '../../middleware/authMiddleware.js';
 import { logger } from '../../utils/logger.js';
 import { resolveTemplateVariables } from './variableResolver.js';
 import { generateDocumentReferenceNumber } from './numberingEngine.js';
+import { salaryBreakup, sanitiseExtra } from './documentData.js';
 import { logSecurityEvent, extractReqSecurityContext } from '../../security/securityAuditLogger.js';
 
-export async function generateDocument(req: AuthRequest, res: Response): Promise<void> {
-  try {
-    const {
-      employeeId,
-      documentTypeId,
-      templateId,
-      customTitle,
-      salaryData,
-      customVariables,
-    } = req.body;
+export class GenerationError extends Error {
+  constructor(public status: number, message: string) {
+    super(message);
+  }
+}
 
-    if (!employeeId || !documentTypeId) {
-      res.status(400).json({ success: false, error: { code: 'VALIDATION_ERROR', message: 'employeeId and documentTypeId are required.' } });
-      return;
-    }
+export interface GenerateInput {
+  companyId: string;
+  userId: string | null;
+  /** Super admin without a tenant scope may pick any employee */
+  anyCompany?: boolean;
+  employeeId: string;
+  documentTypeId: string;
+  templateId?: string | null;
+  customTitle?: string | null;
+  salaryData?: any;
+  customVariables?: any;
+}
 
-    const userId = req.user?.id;
-    const userRole = req.user?.role;
-    const companyId = (req.user as any)?.companyId || 'default-company';
+export interface GeneratedDocument {
+  docId: string;
+  refNumber: string;
+  status: string;
+  docHash: string;
+  title: string;
+  html: string;
+  employee: { id: string; name: string; email: string | null; code: string };
+}
 
+/** Generate one document (shared by single and bulk generation). Throws GenerationError for 4xx cases. */
+export async function generateOneDocument(input: GenerateInput): Promise<GeneratedDocument> {
+    const { companyId, userId, anyCompany, employeeId, documentTypeId, salaryData, customVariables } = input;
+    const templateId = input.templateId || null;
+    const customTitle = input.customTitle || null;
     // 1. Fetch Employee Details
     const [empRows]: any = await pool.query(
       `SELECT u.id as user_id, u.full_name, u.email, u.employee_id as employee_code,
@@ -35,13 +50,12 @@ export async function generateDocument(req: AuthRequest, res: Response): Promise
               ep.branch_name, ep.salary, ep.manager_name
        FROM users u
        LEFT JOIN employee_profiles ep ON ep.user_id = u.id
-       WHERE u.id = ? OR u.employee_id = ?`,
-      [employeeId, employeeId]
+       WHERE (u.id = ? OR u.employee_id = ?) AND (? = 1 OR u.company_id <=> ?)`,
+      [employeeId, employeeId, anyCompany ? 1 : 0, companyId]
     );
 
     if (empRows.length === 0) {
-      res.status(404).json({ success: false, error: { code: 'NOT_FOUND', message: 'Target employee not found.' } });
-      return;
+      throw new GenerationError(404, 'Target employee not found.');
     }
 
     const emp = empRows[0];
@@ -54,8 +68,7 @@ export async function generateDocument(req: AuthRequest, res: Response): Promise
     );
 
     if (typeRows.length === 0) {
-      res.status(404).json({ success: false, error: { code: 'NOT_FOUND', message: 'Document Type not found.' } });
-      return;
+      throw new GenerationError(404, 'Document Type not found.');
     }
 
     const docType = typeRows[0];
@@ -101,7 +114,7 @@ export async function generateDocument(req: AuthRequest, res: Response): Promise
 
     // 4. Fetch Company Details
     const [compRows]: any = await pool.query(
-      `SELECT name, registered_address, email, phone, logo_path FROM companies WHERE id = ? OR deleted_at IS NULL LIMIT 1`,
+      `SELECT name, registered_address, email, phone, logo_path FROM companies WHERE id = ? AND deleted_at IS NULL LIMIT 1`,
       [companyId]
     );
 
@@ -138,6 +151,11 @@ export async function generateDocument(req: AuthRequest, res: Response): Promise
       hr: {
         name: signatoryName,
         designation: signatoryDesignation,
+      },
+      // Tables and extra values for smart templates ({% for row in salary_breakup %} …)
+      extra: {
+        ...sanitiseExtra(customVariables),
+        salary_breakup: await salaryBreakup(companyId, emp.user_id, Number(salaryData?.monthlyGross ?? salaryData?.monthlySalary ?? emp.salary) || 0),
       },
     });
 
@@ -184,6 +202,40 @@ export async function generateDocument(req: AuthRequest, res: Response): Promise
       );
     }
 
+    return {
+      docId,
+      refNumber,
+      status: initialStatus,
+      docHash,
+      title: docTitle,
+      html: resolvedHtml,
+      employee: { id: emp.user_id, name: emp.full_name, email: emp.email || null, code: emp.employee_code },
+    };
+}
+
+export async function generateDocument(req: AuthRequest, res: Response): Promise<void> {
+  try {
+    const { employeeId, documentTypeId, templateId, customTitle, salaryData, customVariables } = req.body;
+
+    if (!employeeId || !documentTypeId) {
+      res.status(400).json({ success: false, error: { code: 'VALIDATION_ERROR', message: 'employeeId and documentTypeId are required.' } });
+      return;
+    }
+
+    const companyId = (req.user as any)?.companyId || 'default-company';
+    const generated = await generateOneDocument({
+      companyId,
+      userId: req.user?.id || null,
+      anyCompany: !!(req as any).isSuperAdmin && !(req.user as any)?.companyId,
+      employeeId,
+      documentTypeId,
+      templateId,
+      customTitle,
+      salaryData,
+      customVariables,
+    });
+    const { docId, refNumber, status: initialStatus, docHash, title: docTitle } = generated;
+
     const ctx = extractReqSecurityContext(req);
     await logSecurityEvent({
       ...ctx,
@@ -195,7 +247,7 @@ export async function generateDocument(req: AuthRequest, res: Response): Promise
 
     res.status(201).json({
       success: true,
-      message: docType.requires_approval
+      message: initialStatus === 'SUBMITTED'
         ? 'Document drafted and submitted for approval.'
         : 'Document generated and finalized successfully.',
       documentId: docId,
@@ -204,6 +256,10 @@ export async function generateDocument(req: AuthRequest, res: Response): Promise
       documentHash: docHash,
     });
   } catch (error: any) {
+    if (error instanceof GenerationError) {
+      res.status(error.status).json({ success: false, error: { code: error.status === 404 ? 'NOT_FOUND' : 'VALIDATION_ERROR', message: error.message } });
+      return;
+    }
     logger.error('Generate Document Error:', error);
     res.status(500).json({ success: false, error: { code: 'SERVER_ERROR', message: error.message || 'Failed to generate document.' } });
   }
