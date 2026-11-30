@@ -17,6 +17,7 @@ import { reportsModule } from '../modules/reports/index.js';
 import { auditModule } from '../modules/audit/index.js';
 import { calendarModule } from '../modules/calendar/index.js';
 import { masterRouter } from './master.routes.js';
+import { lifecycleRouter } from '../modules/lifecycle/lifecycleRoutes.js';
 import { payrollRouter } from './payroll.routes.js';
 import { zktecoRouter } from './zkteco.routes.js';
 import { chatRouter } from '../modules/chat/index.js';
@@ -201,6 +202,8 @@ v1Router.use('/zkteco', tenantMiddleware, zktecoRouter);
 v1Router.use('/essl', tenantMiddleware, zktecoRouter);
 v1Router.use('/leave', authenticateToken, tenantMiddleware, leaveModule.router);
 v1Router.use('/payroll', authenticateToken, tenantMiddleware, demoGuard, payrollRouter);
+// Expense claims, employee advances, onboarding / separation (Frappe-style employee lifecycle)
+v1Router.use('/lifecycle', authenticateToken, tenantMiddleware, demoGuard, lifecycleRouter);
 v1Router.use('/documents', authenticateToken, tenantMiddleware, documentsModule.router);
 v1Router.use('/notifications', authenticateToken, tenantMiddleware, notificationsModule.router);
 v1Router.use('/reports', authenticateToken, tenantMiddleware, reportsModule.router);
