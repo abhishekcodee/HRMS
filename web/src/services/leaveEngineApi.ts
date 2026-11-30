@@ -74,6 +74,8 @@ export interface EncashmentRequest {
   days: number;
   status: 'PENDING' | 'APPROVED' | 'REJECTED';
   reviewNote: string | null;
+  payrollMonth: string | null;
+  amount: number | null;
   createdAt: string;
 }
 

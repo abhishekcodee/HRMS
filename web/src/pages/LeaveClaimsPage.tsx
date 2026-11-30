@@ -182,6 +182,7 @@ export const LeaveClaimsPage: React.FC = () => {
                   {isHr && <Th>Employee</Th>}
                   <Th>Leave type</Th>
                   <Th>Days</Th>
+                  <Th>Payout</Th>
                   <Th>Requested</Th>
                   <Th>Status</Th>
                   <Th style={{ textAlign: 'right' }}> </Th>
@@ -190,7 +191,7 @@ export const LeaveClaimsPage: React.FC = () => {
               <Tbody>
                 {encash.length === 0 && (
                   <Tr>
-                    <Td colSpan={6} style={{ textAlign: 'center', color: 'var(--text-muted)' }}>No encashment requests yet.</Td>
+                    <Td colSpan={7} style={{ textAlign: 'center', color: 'var(--text-muted)' }}>No encashment requests yet.</Td>
                   </Tr>
                 )}
                 {encash.map((r) => (
@@ -203,6 +204,9 @@ export const LeaveClaimsPage: React.FC = () => {
                     )}
                     <Td>{balances.find((b) => b.code === r.leaveType)?.name || r.leaveType}</Td>
                     <Td>{r.days}</Td>
+                    <Td style={{ color: 'var(--text-secondary)' }}>
+                      {r.amount != null ? `₹${Math.round(r.amount).toLocaleString('en-IN')} in ${r.payrollMonth} payroll` : '—'}
+                    </Td>
                     <Td style={{ color: 'var(--text-secondary)' }}>{String(r.createdAt).slice(0, 10)}</Td>
                     <Td><Badge variant={statusVariant(r.status) as any}>{statusLabel(r.status)}</Badge></Td>
                     <Td style={{ textAlign: 'right' }}>{actions('enc', r)}</Td>

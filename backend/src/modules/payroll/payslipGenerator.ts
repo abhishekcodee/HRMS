@@ -2,11 +2,13 @@ import { Response } from 'express';
 import { v4 as uuidv4 } from 'uuid';
 import { pool } from '../../database/index.js';
 import { AuthRequest } from '../../middleware/authMiddleware.js';
+import { namedAdditionalLines } from './payslipPdf.js';
 
 /**
  * Generate HTML Payslip Content with Corporate Branding & Formula Breakdown
  */
 export function renderPayslipHtml(item: any, companyInfo: any): string {
+  const named = namedAdditionalLines(item);
   const earnings = [
     { label: 'Basic Salary', amount: Number(item.basic_salary) || 0 },
     { label: 'House Rent Allowance (HRA)', amount: Number(item.hra) || 0 },
@@ -14,7 +16,9 @@ export function renderPayslipHtml(item: any, companyInfo: any): string {
     { label: 'Special Allowance', amount: Number(item.special_allowance) || 0 },
     { label: 'Medical Allowance', amount: Number(item.medical_allowance) || 0 },
     { label: 'Overtime Pay', amount: Number(item.overtime_pay) || 0 },
-    { label: 'Bonus / Incentive', amount: Number(item.bonus_incentive) || 0 },
+    ...(named.earnings
+      ? named.earnings.map(([label, amount]) => ({ label, amount }))
+      : [{ label: 'Bonus / Incentive', amount: Number(item.bonus_incentive) || 0 }]),
   ].filter((e) => e.amount > 0);
 
   const deductions = [
@@ -23,7 +27,9 @@ export function renderPayslipHtml(item: any, companyInfo: any): string {
     { label: 'Professional Tax (PT)', amount: Number(item.professional_tax) || 0 },
     { label: 'Tax Deducted at Source (TDS)', amount: Number(item.tds) || 0 },
     { label: 'Loan / Advance EMI', amount: Number(item.loan_emi_deduction) || 0 },
-    { label: 'Other Deductions', amount: Number(item.other_deductions) || 0 },
+    ...(named.deductions
+      ? named.deductions.map(([label, amount]) => ({ label, amount }))
+      : [{ label: 'Other Deductions', amount: Number(item.other_deductions) || 0 }]),
   ].filter((d) => d.amount > 0);
 
   const monthNames = ['', 'January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];

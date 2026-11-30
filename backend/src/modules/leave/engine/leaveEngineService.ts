@@ -14,6 +14,7 @@ import { logger } from '../../../utils/logger.js';
 import { isWeeklyOff } from '../../payroll/payrollCalculator.js';
 import { loadPayrollSettings } from '../../payroll/payrollSettings.js';
 import { calculateEmployeeLeaveSummary, getFinancialYear } from '../leaveCalculationService.js';
+import { payLeaveEncashment } from '../../payroll/additionalSalary.js';
 import {
   DEFAULT_RULES,
   LeaveTypeRules,
@@ -642,6 +643,12 @@ export async function reviewEncashment(companyId: string | null, id: string, app
     `UPDATE leave_encashments SET status = ?, reviewed_by = ?, reviewed_at = NOW(), review_note = ? WHERE id = ? AND status = 'PENDING'`,
     [approve ? 'APPROVED' : 'REJECTED', by, note?.slice(0, 255) || null, id]
   );
+  if (approve) {
+    // Paid with the next payroll as an Additional Salary earning
+    const type = await getLeaveType(companyId, r.leave_type);
+    const payout = await payLeaveEncashment(companyId, id, r.user_id, type?.name || r.leave_type, Number(r.days), by);
+    await pool.query('UPDATE leave_encashments SET amount = ?, payroll_month = ? WHERE id = ?', [payout.amount, payout.payrollMonth, id]);
+  }
 }
 
 /** Codes of a company's unpaid (LWP-like) leave types, for payroll. */

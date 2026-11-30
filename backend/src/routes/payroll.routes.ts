@@ -54,6 +54,7 @@ import {
   getSalaryArrears,
   createSalaryArrear,
 } from '../modules/payroll/upcomingPayrollController.js';
+import { additionalSalaryRouter } from '../modules/payroll/additionalSalaryRoutes.js';
 import {
   uploadMiddleware,
   uploadSingleMiddleware,
@@ -71,6 +72,9 @@ payrollRouter.use(authenticateToken);
 // Salary Components & Structures
 payrollRouter.get('/components', requireHr, getSalaryComponents);
 payrollRouter.post('/components', requireRole(['admin', 'employer']), createSalaryComponent);
+// Additional salary: one-off / recurring earnings and deductions (bonus, encashment payout, recovery…)
+payrollRouter.use('/additional-salaries', additionalSalaryRouter);
+
 payrollRouter.get('/structures', requireHr, getSalaryStructures);
 payrollRouter.post('/structures', requireRole(['admin', 'employer']), createSalaryStructure);
 payrollRouter.post('/assign-structure', requireRole(['admin', 'employer']), assignEmployeeSalaryStructure);

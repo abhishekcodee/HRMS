@@ -24,8 +24,30 @@ export function parseJson<T = any>(v: any): T | null {
   try { return JSON.parse(v) as T; } catch { return null; }
 }
 
+/**
+ * Named additional-salary lines (e.g. "Performance Bonus", "Notice Pay Recovery") replacing the aggregate
+ * "Bonus / Incentive" or "Other Deductions" line when they add up to exactly that amount.
+ */
+export function namedAdditionalLines(item: any): { earnings: [string, number][] | null; deductions: [string, number][] | null } {
+  let lines: { component: string; type: string; amount: number }[] = [];
+  try {
+    const raw = typeof item.calculation_breakdown_json === 'string' ? JSON.parse(item.calculation_breakdown_json) : item.calculation_breakdown_json;
+    lines = Array.isArray(raw?.additionalSalary) ? raw.additionalSalary : [];
+  } catch {
+    lines = [];
+  }
+  const pick = (type: string, total: number): [string, number][] | null => {
+    const l = lines.filter((x) => x.type === type);
+    if (!l.length) return null;
+    const sum = Math.round(l.reduce((a, x) => a + Number(x.amount), 0));
+    return sum === Math.round(Number(total) || 0) ? l.map((x) => [x.component, Number(x.amount)] as [string, number]) : null;
+  };
+  return { earnings: pick('EARNING', item.bonus_incentive), deductions: pick('DEDUCTION', item.other_deductions) };
+}
+
 /** Earnings and deductions shown on payslips (zero lines hidden). */
 export function payslipLines(item: any) {
+  const named = namedAdditionalLines(item);
   const earnings = [
     ['Basic', item.basic_salary],
     ['House Rent Allowance', item.hra],
@@ -35,7 +57,7 @@ export function payslipLines(item: any) {
     ['Other Allowances', item.other_allowances],
     ['Overtime', item.overtime_pay],
     ['Arrears', item.arrears_amount],
-    ['Bonus / Incentive', item.bonus_incentive],
+    ...(named.earnings || [['Bonus / Incentive', item.bonus_incentive]]),
     ['Reimbursements', item.reimbursements_amount],
   ].filter(([, v]) => Number(v) > 0) as [string, number][];
   const deductions = [
@@ -44,7 +66,7 @@ export function payslipLines(item: any) {
     ['Professional Tax', item.professional_tax],
     ['Income Tax (TDS)', item.tds],
     ['Loan / Advance EMI', item.loan_emi_deduction],
-    ['Other Deductions', item.other_deductions],
+    ...(named.deductions || [['Other Deductions', item.other_deductions]]),
   ].filter(([, v]) => Number(v) > 0) as [string, number][];
   const totalEarnings = Number(item.gross_earnings || 0) + Number(item.reimbursements_amount || 0);
   return { earnings, deductions, totalEarnings };
