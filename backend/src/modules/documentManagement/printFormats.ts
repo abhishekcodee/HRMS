@@ -135,7 +135,9 @@ export async function formatFor(companyId: string | null, type: RecordType): Pro
 }
 
 /** Company header or image letterhead around a rendered body, as a complete printable page. */
-export async function wrapWithLetterhead(companyId: string | null, title: string, body: string, opts: { autoPrint?: boolean } = {}): Promise<string> {
+/** One body = one sheet; pass several bodies for a combined print (each on its own letterhead sheet). */
+export async function wrapWithLetterhead(companyId: string | null, title: string, body: string | string[], opts: { autoPrint?: boolean } = {}): Promise<string> {
+  const bodies = Array.isArray(body) ? body : [body];
   const [c]: any = await pool.query('SELECT name, tagline, registered_address, address, city, state, phone, email, website, logo_url, logo_path FROM companies WHERE id <=> ? LIMIT 1', [companyId]);
   const co = c[0] || {};
   let letterhead: { path: string; m: any } | null = null;
@@ -166,7 +168,7 @@ export async function wrapWithLetterhead(companyId: string | null, title: string
     : `@page { size: A4; margin: 16mm } body { margin: 0 } .page { padding: 0 }`;
   return `<!doctype html><html><head><meta charset="utf-8"><title>${esc(title)}</title>
 <style>${pageCss} body { font-family: Inter, 'Segoe UI', Arial, sans-serif; color: #171717 } @media screen { body { background:#eee } .page { background-color:#fff; max-width:210mm; margin:16px auto; padding:${letterhead ? '' : '16mm'}; box-shadow:0 1px 4px rgba(0,0,0,.15) } }</style>
-${STYLE}</head><body><div class="page">${header}${body}</div>${opts.autoPrint ? '<script>window.addEventListener("load",function(){setTimeout(function(){window.print()},300)})</script>' : ''}</body></html>`;
+${STYLE}<style>.page + .page { page-break-before: always; break-before: page }</style></head><body>${bodies.map((b) => `<div class="page">${header}${b}</div>`).join('')}${opts.autoPrint ? '<script>window.addEventListener("load",function(){setTimeout(function(){window.print()},300)})</script>' : ''}</body></html>`;
 }
 
 /* ---------------- Data loaders (with access control) ---------------- */

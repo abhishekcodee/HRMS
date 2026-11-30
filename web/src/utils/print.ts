@@ -4,7 +4,12 @@ export type PrintRecordType = 'leave_application' | 'expense_claim' | 'full_and_
  * Open a record's print format (company letterhead + editable template) in a new tab
  * and show the browser's print dialog, where it can also be saved as PDF.
  */
-export async function openPrint(recordType: PrintRecordType, id: string): Promise<string | null> {
+export function openPrint(recordType: PrintRecordType, id: string): Promise<string | null> {
+  return openPrintable(`/api/v1/print/${recordType}/${encodeURIComponent(id)}?print=1`);
+}
+
+/** Open any printable page served by the API (authenticated) in a new tab with the print dialog. */
+export async function openPrintable(path: string): Promise<string | null> {
   // Open the tab synchronously (inside the click) so pop-up blockers allow it
   const win = window.open('', '_blank');
   if (!win) return 'Allow pop-ups for this site to print.';
@@ -12,7 +17,7 @@ export async function openPrint(recordType: PrintRecordType, id: string): Promis
   try {
     const token = localStorage.getItem('hrms_token') || localStorage.getItem('token');
     const tenant = localStorage.getItem('hrms_active_tenant_id');
-    const res = await fetch(`/api/v1/print/${recordType}/${encodeURIComponent(id)}?print=1`, {
+    const res = await fetch(path, {
       headers: { ...(token ? { Authorization: `Bearer ${token}` } : {}), ...(tenant ? { 'x-tenant-id': tenant } : {}) },
     });
     if (!res.ok) {

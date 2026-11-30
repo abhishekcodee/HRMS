@@ -29,6 +29,7 @@ const ShiftsPage = lazy(() => import('./pages/ShiftsPage'));
 const ExpensesPage = lazy(() => import('./pages/ExpensesPage'));
 const LifecyclePage = lazy(() => import('./pages/LifecyclePage'));
 const PrintFormatsPage = lazy(() => import('./pages/PrintFormatsPage'));
+const BulkDocumentsPage = lazy(() => import('./pages/documentManagement/BulkDocumentsPage'));
 const DocumentsPage = lazy(() => import('./pages/DocumentsPage'));
 const ReportsPage = lazy(() => import('./pages/ReportsPage'));
 const SettingsPage = lazy(() => import('./pages/SettingsPage'));
@@ -169,6 +170,7 @@ export function App() {
                       <Route path="/expenses" element={<ExpensesPage />} />
                       <Route path="/onboarding-exit" element={<LifecyclePage />} />
                       <Route path="/settings/print-formats" element={<ProtectedRoute adminOnly><PrintFormatsPage /></ProtectedRoute>} />
+                      <Route path="/document-management/bulk" element={<ProtectedRoute hrOnly><BulkDocumentsPage /></ProtectedRoute>} />
 
                       {/* Calendar & Company Events */}
                       <Route path="/calendar" element={<CalendarPage />} />
