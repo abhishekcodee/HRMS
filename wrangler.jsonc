@@ -1,0 +1,18 @@
+{
+  // Cloudflare Workers deployment of the web app (the Workers Builds "hrms" project runs `wrangler deploy`).
+  // Mirrors vercel.json: builds web/, serves it as a single-page app, proxies the API to the Render backend.
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "hrms",
+  "main": "cloudflare/worker.js",
+  "compatibility_date": "2025-11-01",
+  "build": {
+    "command": "npm run build:web"
+  },
+  "assets": {
+    "directory": "./web/dist",
+    "binding": "ASSETS",
+    "not_found_handling": "single-page-application",
+    "run_worker_first": ["/api/*", "/socket.io/*", "/uploads/*"]
+  },
+  "observability": { "enabled": true }
+}
