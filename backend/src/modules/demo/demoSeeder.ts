@@ -8,17 +8,27 @@ export const DEMO_ADMIN_USER_ID = 'd1000000-0000-0000-0000-000000000001';
 export async function seedDemoData(): Promise<void> {
   logger.info('Resetting and seeding demo tenant records...');
 
-  // Only delete records belonging to DEMO_COMPANY_ID (never touch production!)
-  await pool.query('DELETE FROM payslips WHERE company_id = ?', [DEMO_COMPANY_ID]);
-  await pool.query('DELETE FROM payroll_records WHERE user_id IN (SELECT id FROM users WHERE company_id = ?)', [DEMO_COMPANY_ID]);
-  await pool.query('DELETE FROM payroll_runs WHERE company_id = ?', [DEMO_COMPANY_ID]);
-  await pool.query('DELETE FROM attendance WHERE company_id = ?', [DEMO_COMPANY_ID]);
-  await pool.query('DELETE FROM leave_requests WHERE company_id = ?', [DEMO_COMPANY_ID]);
-  await pool.query('DELETE FROM leave_balances WHERE company_id = ?', [DEMO_COMPANY_ID]);
-  await pool.query('DELETE FROM employee_profiles WHERE company_id = ?', [DEMO_COMPANY_ID]);
-  await pool.query('DELETE FROM master_designations WHERE company_id = ?', [DEMO_COMPANY_ID]);
-  await pool.query('DELETE FROM master_departments WHERE company_id = ?', [DEMO_COMPANY_ID]);
-  await pool.query('DELETE FROM users WHERE company_id = ? AND id != ?', [DEMO_COMPANY_ID, DEMO_ADMIN_USER_ID]);
+  // Only delete records belonging to DEMO_COMPANY_ID (never touch production!).
+  // Payroll lives in payroll_runs / payroll_items. A table that does not exist yet (fresh database) is skipped.
+  const cleanup: [string, any[]][] = [
+    ['DELETE FROM payroll_items WHERE company_id = ?', [DEMO_COMPANY_ID]],
+    ['DELETE FROM payroll_runs WHERE company_id = ?', [DEMO_COMPANY_ID]],
+    ['DELETE FROM attendance WHERE company_id = ?', [DEMO_COMPANY_ID]],
+    ['DELETE FROM leave_requests WHERE company_id = ?', [DEMO_COMPANY_ID]],
+    ['DELETE FROM leave_balances WHERE company_id = ?', [DEMO_COMPANY_ID]],
+    ['DELETE FROM employee_profiles WHERE company_id = ?', [DEMO_COMPANY_ID]],
+    ['DELETE FROM master_designations WHERE company_id = ?', [DEMO_COMPANY_ID]],
+    ['DELETE FROM master_departments WHERE company_id = ?', [DEMO_COMPANY_ID]],
+    ['DELETE FROM users WHERE company_id = ? AND id != ?', [DEMO_COMPANY_ID, DEMO_ADMIN_USER_ID]],
+  ];
+  for (const [sql, params] of cleanup) {
+    try {
+      await pool.query(sql, params);
+    } catch (err: any) {
+      if (err?.errno !== 1146) throw err; // 1146 = table doesn't exist
+      logger.warn(`Demo reset: skipped (${err.sqlMessage})`);
+    }
+  }
 
   // 1. Ensure Demo Company
   await pool.query(`
@@ -153,16 +163,16 @@ export async function seedDemoData(): Promise<void> {
     `, [emp.userId, DEMO_COMPANY_ID, emp.empId, emp.name, emp.email, emp.phone, demoPasswordHash]);
 
     await pool.query(`
-      INSERT INTO employee_profiles (id, company_id, user_id, department_name, designation, joining_date, salary, branch_name, shift_name, employment_type, gender, city, created_at)
+      INSERT INTO employee_profiles (id, company_id, user_id, department_name, designation, joining_date, salary, branch_name, shift_name, employment_type, gender, residential_city, created_at)
       VALUES (?, ?, ?, ?, ?, ?, ?, 'Global Headquarters', 'Day Shift (9AM - 6PM)', 'full-time', ?, ?, NOW())
     `, [`prof-${emp.userId}`, DEMO_COMPANY_ID, emp.userId, emp.dept, emp.desg, emp.joining, emp.salary, emp.gender, emp.city]);
 
     await pool.query(`
-      INSERT INTO leave_balances (id, company_id, user_id, leave_type, allocated_days, used_days, leave_year, created_at, updated_at)
+      INSERT INTO leave_balances (id, company_id, user_id, leave_type, allocated_days, used_days, created_at, updated_at)
       VALUES 
-        (?, ?, ?, 'Casual Leave', 12.00, 2.00, 2026, NOW(), NOW()),
-        (?, ?, ?, 'Privilege Leave', 18.00, 4.00, 2026, NOW(), NOW()),
-        (?, ?, ?, 'Sick Leave', 10.00, 1.00, 2026, NOW(), NOW())
+        (?, ?, ?, 'Casual Leave', 12.00, 2.00, NOW(), NOW()),
+        (?, ?, ?, 'Privilege Leave', 18.00, 4.00, NOW(), NOW()),
+        (?, ?, ?, 'Sick Leave', 10.00, 1.00, NOW(), NOW())
     `, [
       `lb-cl-${emp.userId}`, DEMO_COMPANY_ID, emp.userId,
       `lb-pl-${emp.userId}`, DEMO_COMPANY_ID, emp.userId,
@@ -173,12 +183,12 @@ export async function seedDemoData(): Promise<void> {
   // 6. Attendance for Today
   const todayStr = new Date().toISOString().split('T')[0];
   const attendanceData = [
-    { userId: 'u-demo-emp-001', clockIn: '09:02', clockOut: '18:05', hours: 8.5, status: 'present', late: 2 },
-    { userId: 'u-demo-emp-002', clockIn: '08:55', clockOut: '17:58', hours: 8.5, status: 'present', late: 0 },
-    { userId: 'u-demo-emp-003', clockIn: '09:28', clockOut: '18:15', hours: 8.0, status: 'present', late: 28 },
-    { userId: 'u-demo-emp-004', clockIn: '09:00', clockOut: null, hours: 4.5, status: 'present', late: 0 },
-    { userId: 'u-demo-emp-005', clockIn: null, clockOut: null, hours: 0, status: 'on_leave', late: 0 },
-    { userId: 'u-demo-emp-006', clockIn: '08:50', clockOut: '18:00', hours: 8.6, status: 'present', late: 0 },
+    { userId: 'u-demo-emp-001', clockIn: '09:02', clockOut: '18:05', hours: 8.5, status: 'PRESENT', late: 2 },
+    { userId: 'u-demo-emp-002', clockIn: '08:55', clockOut: '17:58', hours: 8.5, status: 'PRESENT', late: 0 },
+    { userId: 'u-demo-emp-003', clockIn: '09:28', clockOut: '18:15', hours: 8.0, status: 'PRESENT', late: 28 },
+    { userId: 'u-demo-emp-004', clockIn: '09:00', clockOut: null, hours: 4.5, status: 'PRESENT', late: 0 },
+    { userId: 'u-demo-emp-005', clockIn: null, clockOut: null, hours: 0, status: 'LEAVE', late: 0 },
+    { userId: 'u-demo-emp-006', clockIn: '08:50', clockOut: '18:00', hours: 8.6, status: 'PRESENT', late: 0 },
   ];
 
   for (const att of attendanceData) {
@@ -196,21 +206,7 @@ export async function seedDemoData(): Promise<void> {
       ('lr-demo-002', ?, 'u-demo-emp-003', 'Privilege Leave', '2026-11-15', '2026-11-17', 3, 'Annual vacation travel', 'pending', NOW(), 'pending', 'pending')
   `, [DEMO_COMPANY_ID, todayStr, todayStr, DEMO_COMPANY_ID]);
 
-  // 8. Demo Payroll Run and Payslips
-  const payrollRunId = 'pr-demo-2026-10';
-  await pool.query(`
-    INSERT INTO payroll_runs (id, company_id, payroll_month, payroll_year, financial_year, pay_period_start, pay_period_end, status, payable_days_policy, total_employees, total_gross, total_deductions, total_net, total_employer_cost, created_at, updated_at)
-    VALUES (?, ?, 10, 2026, '2026-2027', '2026-10-01', '2026-10-31', 'completed', 'calendar_days', 6, 53800.00, 6800.00, 47000.00, 58200.00, NOW(), NOW())
-  `, [payrollRunId, DEMO_COMPANY_ID]);
-
-  await pool.query(`
-    INSERT INTO payroll_records (id, user_id, pay_period, basic_salary, allowances, deductions, net_salary, status, disbursed_at, created_at)
-    VALUES
-      ('prec-001', 'u-demo-emp-001', '2026-10', 5500.00, 4083.33, 1210.00, 8373.33, 'disbursed', NOW(), NOW()),
-      ('prec-002', 'u-demo-emp-002', '2026-10', 4400.00, 3266.67, 968.00, 6698.67, 'disbursed', NOW(), NOW()),
-      ('prec-003', 'u-demo-emp-003', '2026-10', 5200.00, 3800.00, 1144.00, 7856.00, 'disbursed', NOW(), NOW()),
-      ('prec-004', 'u-demo-emp-004', '2026-10', 6000.00, 4416.67, 1320.00, 9096.67, 'disbursed', NOW(), NOW())
-  `);
+  // Payroll is not pre-filled: demo users generate a real run from Payroll > Run Payroll.
 
   logger.info('Demo tenant reset complete. All sample data refreshed.');
 }
