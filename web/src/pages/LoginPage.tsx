@@ -242,7 +242,7 @@ export const LoginPage: React.FC = () => {
         display: 'flex',
         alignItems: 'center',
         justifyContent: 'center',
-        background: '#090d16',
+        background: 'var(--bg-subtle)',
         padding: '2.5rem 1rem',
       }}
     >
@@ -263,15 +263,15 @@ export const LoginPage: React.FC = () => {
               marginBottom: '1.25rem',
               padding: '1rem',
               borderRadius: '8px',
-              background: 'rgba(99, 102, 241, 0.1)',
-              border: '1px solid rgba(99, 102, 241, 0.3)',
+              background: 'var(--info-bg)',
+              border: '1px solid var(--info-border)',
               display: 'flex',
               flexDirection: 'column',
               gap: '0.75rem',
             }}
           >
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', color: '#c7d2fe', fontSize: '0.85rem', fontWeight: 600 }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', color: 'var(--text-primary)', fontSize: '0.85rem', fontWeight: 600 }}>
                 <Sparkles size={16} color="#818cf8" />
                 <span>Authorized Demo Access</span>
               </div>
@@ -283,12 +283,12 @@ export const LoginPage: React.FC = () => {
                   searchParams.delete('demo_access');
                   setSearchParams(searchParams, { replace: true });
                 }}
-                style={{ background: 'none', border: 'none', color: '#94a3b8', fontSize: '0.75rem', cursor: 'pointer' }}
+                style={{ background: 'none', border: 'none', color: 'var(--text-muted)', fontSize: '0.75rem', cursor: 'pointer' }}
               >
                 Exit
               </button>
             </div>
-            <p style={{ margin: 0, fontSize: '0.8rem', color: '#94a3b8' }}>
+            <p style={{ margin: 0, fontSize: '0.8rem', color: 'var(--text-muted)' }}>
               Verified for <strong>{authorizedDemoEmail}</strong>. 30-minute interactive session.
             </p>
             <Button
@@ -312,11 +312,11 @@ export const LoginPage: React.FC = () => {
         {/* Standard Enterprise Login Card */}
         <Card
           style={{
-            background: '#111827',
-            border: '1px solid rgba(255, 255, 255, 0.08)',
+            background: 'var(--bg-surface)',
+            border: '1px solid var(--border-color)',
             borderRadius: '10px',
             padding: '2rem',
-            boxShadow: '0 4px 6px -1px rgba(0, 0, 0, 0.3), 0 2px 4px -2px rgba(0, 0, 0, 0.3)',
+            boxShadow: 'var(--shadow-md)',
           }}
         >
           {searchParams.get('reason') === 'demo_expired' && (
@@ -334,7 +334,7 @@ export const LoginPage: React.FC = () => {
           <form onSubmit={handleSubmit} noValidate>
             {/* Field 1: Email or Employee ID */}
             <div className="form-group" style={{ marginBottom: '1.25rem' }}>
-              <label htmlFor="identifier" className="form-label" style={{ color: '#cbd5e1' }}>
+              <label htmlFor="identifier" className="form-label" style={{ color: 'var(--text-secondary)' }}>
                 Email or Employee ID <span className="required">*</span>
               </label>
               <div style={{ position: 'relative' }}>
@@ -344,7 +344,7 @@ export const LoginPage: React.FC = () => {
                     left: '12px',
                     top: '50%',
                     transform: 'translateY(-50%)',
-                    color: '#64748b',
+                    color: 'var(--text-muted)',
                     display: 'flex',
                   }}
                 >
@@ -357,7 +357,7 @@ export const LoginPage: React.FC = () => {
                   placeholder="Enter your email or employee ID"
                   value={identifier}
                   onChange={(e) => setIdentifier(e.target.value)}
-                  style={{ paddingLeft: '2.5rem', background: '#0d121f', borderColor: 'rgba(255, 255, 255, 0.1)', color: '#f8fafc', borderRadius: '6px' }}
+                  style={{ paddingLeft: '2.5rem', background: 'var(--bg-input)', borderColor: 'transparent', color: 'var(--text-primary)', borderRadius: '6px' }}
                   required
                 />
               </div>
@@ -365,7 +365,7 @@ export const LoginPage: React.FC = () => {
 
             {/* Field 2: Password with Show/Hide toggle */}
             <div className="form-group" style={{ marginBottom: '1.25rem' }}>
-              <label htmlFor="password" className="form-label" style={{ color: '#cbd5e1' }}>
+              <label htmlFor="password" className="form-label" style={{ color: 'var(--text-secondary)' }}>
                 Password <span className="required">*</span>
               </label>
               <div style={{ position: 'relative' }}>
@@ -375,7 +375,7 @@ export const LoginPage: React.FC = () => {
                     left: '12px',
                     top: '50%',
                     transform: 'translateY(-50%)',
-                    color: '#64748b',
+                    color: 'var(--text-muted)',
                     display: 'flex',
                   }}
                 >
@@ -391,9 +391,9 @@ export const LoginPage: React.FC = () => {
                   style={{
                     paddingLeft: '2.5rem',
                     paddingRight: '2.5rem',
-                    background: '#0d121f',
-                    borderColor: 'rgba(255, 255, 255, 0.1)',
-                    color: '#f8fafc',
+                    background: 'var(--bg-input)',
+                    borderColor: 'transparent',
+                    color: 'var(--text-primary)',
                     borderRadius: '6px',
                   }}
                   required
@@ -408,7 +408,7 @@ export const LoginPage: React.FC = () => {
                     transform: 'translateY(-50%)',
                     background: 'none',
                     border: 'none',
-                    color: '#64748b',
+                    color: 'var(--text-muted)',
                     cursor: 'pointer',
                     display: 'flex',
                     alignItems: 'center',
@@ -433,7 +433,7 @@ export const LoginPage: React.FC = () => {
                 fontSize: '0.875rem',
               }}
             >
-              <label style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', color: '#94a3b8', cursor: 'pointer' }}>
+              <label style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', color: 'var(--text-muted)', cursor: 'pointer' }}>
                 <input
                   type="checkbox"
                   checked={rememberMe}
@@ -453,7 +453,7 @@ export const LoginPage: React.FC = () => {
                 style={{
                   background: 'none',
                   border: 'none',
-                  color: '#3b82f6',
+                  color: 'var(--primary-500)',
                   cursor: 'pointer',
                   fontWeight: 500,
                   fontSize: '0.875rem',
@@ -498,7 +498,7 @@ export const LoginPage: React.FC = () => {
             style={{
               background: 'none',
               border: 'none',
-              color: '#64748b',
+              color: 'var(--text-muted)',
               fontSize: '0.825rem',
               cursor: 'pointer',
               textDecoration: 'underline',
@@ -525,8 +525,8 @@ export const LoginPage: React.FC = () => {
                 width: '56px',
                 height: '56px',
                 borderRadius: '50%',
-                background: 'rgba(16, 185, 129, 0.15)',
-                color: '#10b981',
+                background: 'var(--success-bg)',
+                color: 'var(--success-text)',
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'center',
@@ -535,10 +535,10 @@ export const LoginPage: React.FC = () => {
             >
               <CheckCircle2 size={32} />
             </div>
-            <h3 style={{ fontSize: '1.25rem', fontWeight: 700, color: '#f8fafc', marginBottom: '0.5rem' }}>
+            <h3 style={{ fontSize: '1.25rem', fontWeight: 700, color: 'var(--text-primary)', marginBottom: '0.5rem' }}>
               Demo Request Approved!
             </h3>
-            <p style={{ color: '#94a3b8', fontSize: '0.875rem', lineHeight: 1.6, maxWidth: '380px', margin: '0 auto 1.5rem' }}>
+            <p style={{ color: 'var(--text-muted)', fontSize: '0.875rem', lineHeight: 1.6, maxWidth: '380px', margin: '0 auto 1.5rem' }}>
               Thank you, <strong>{demoFullName}</strong>. Your enterprise inquiry for <strong>{demoCompanyName}</strong> has been registered.
               You now have authorized access to explore the interactive demo environment.
             </p>
@@ -551,7 +551,7 @@ export const LoginPage: React.FC = () => {
                   handleAuthorizedDemoLogin(demoSuccessToken);
                 }}
                 style={{
-                  background: 'linear-gradient(135deg, #4f46e5 0%, #3b82f6 100%)',
+                  background: 'var(--primary-500)',
                   padding: '0.7rem 1.5rem',
                   fontWeight: 600,
                   display: 'flex',
@@ -565,7 +565,7 @@ export const LoginPage: React.FC = () => {
           </div>
         ) : (
           <form onSubmit={handleDemoRequestSubmit}>
-            <p style={{ color: '#94a3b8', fontSize: '0.85rem', marginBottom: '1.25rem' }}>
+            <p style={{ color: 'var(--text-muted)', fontSize: '0.85rem', marginBottom: '1.25rem' }}>
               Discover how Wokhman streamlines your workforce, automated biometrics, and multi-entity payroll.
             </p>
 
@@ -577,11 +577,11 @@ export const LoginPage: React.FC = () => {
 
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '1rem', marginBottom: '1rem' }}>
               <div className="form-group">
-                <label className="form-label" style={{ color: '#cbd5e1', fontSize: '0.8rem' }}>
-                  Full Name <span style={{ color: '#f87171' }}>*</span>
+                <label className="form-label" style={{ color: 'var(--text-secondary)', fontSize: '0.8rem' }}>
+                  Full Name <span style={{ color: 'var(--error-text)' }}>*</span>
                 </label>
                 <div style={{ position: 'relative' }}>
-                  <span style={{ position: 'absolute', left: '10px', top: '50%', transform: 'translateY(-50%)', color: '#64748b' }}>
+                  <span style={{ position: 'absolute', left: '10px', top: '50%', transform: 'translateY(-50%)', color: 'var(--text-muted)' }}>
                     <User size={15} />
                   </span>
                   <input
@@ -597,11 +597,11 @@ export const LoginPage: React.FC = () => {
               </div>
 
               <div className="form-group">
-                <label className="form-label" style={{ color: '#cbd5e1', fontSize: '0.8rem' }}>
-                  Business Email <span style={{ color: '#f87171' }}>*</span>
+                <label className="form-label" style={{ color: 'var(--text-secondary)', fontSize: '0.8rem' }}>
+                  Business Email <span style={{ color: 'var(--error-text)' }}>*</span>
                 </label>
                 <div style={{ position: 'relative' }}>
-                  <span style={{ position: 'absolute', left: '10px', top: '50%', transform: 'translateY(-50%)', color: '#64748b' }}>
+                  <span style={{ position: 'absolute', left: '10px', top: '50%', transform: 'translateY(-50%)', color: 'var(--text-muted)' }}>
                     <Mail size={15} />
                   </span>
                   <input
@@ -619,11 +619,11 @@ export const LoginPage: React.FC = () => {
 
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '1rem', marginBottom: '1rem' }}>
               <div className="form-group">
-                <label className="form-label" style={{ color: '#cbd5e1', fontSize: '0.8rem' }}>
-                  Phone Number <span style={{ color: '#f87171' }}>*</span>
+                <label className="form-label" style={{ color: 'var(--text-secondary)', fontSize: '0.8rem' }}>
+                  Phone Number <span style={{ color: 'var(--error-text)' }}>*</span>
                 </label>
                 <div style={{ position: 'relative' }}>
-                  <span style={{ position: 'absolute', left: '10px', top: '50%', transform: 'translateY(-50%)', color: '#64748b' }}>
+                  <span style={{ position: 'absolute', left: '10px', top: '50%', transform: 'translateY(-50%)', color: 'var(--text-muted)' }}>
                     <Phone size={15} />
                   </span>
                   <input
@@ -639,11 +639,11 @@ export const LoginPage: React.FC = () => {
               </div>
 
               <div className="form-group">
-                <label className="form-label" style={{ color: '#cbd5e1', fontSize: '0.8rem' }}>
-                  Company Name <span style={{ color: '#f87171' }}>*</span>
+                <label className="form-label" style={{ color: 'var(--text-secondary)', fontSize: '0.8rem' }}>
+                  Company Name <span style={{ color: 'var(--error-text)' }}>*</span>
                 </label>
                 <div style={{ position: 'relative' }}>
-                  <span style={{ position: 'absolute', left: '10px', top: '50%', transform: 'translateY(-50%)', color: '#64748b' }}>
+                  <span style={{ position: 'absolute', left: '10px', top: '50%', transform: 'translateY(-50%)', color: 'var(--text-muted)' }}>
                     <Building size={15} />
                   </span>
                   <input
@@ -661,7 +661,7 @@ export const LoginPage: React.FC = () => {
 
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '1rem', marginBottom: '1.25rem' }}>
               <div className="form-group">
-                <label className="form-label" style={{ color: '#cbd5e1', fontSize: '0.8rem' }}>
+                <label className="form-label" style={{ color: 'var(--text-secondary)', fontSize: '0.8rem' }}>
                   Company Size
                 </label>
                 <select
@@ -679,7 +679,7 @@ export const LoginPage: React.FC = () => {
               </div>
 
               <div className="form-group">
-                <label className="form-label" style={{ color: '#cbd5e1', fontSize: '0.8rem' }}>
+                <label className="form-label" style={{ color: 'var(--text-secondary)', fontSize: '0.8rem' }}>
                   Industry
                 </label>
                 <select
@@ -699,7 +699,7 @@ export const LoginPage: React.FC = () => {
 
             {/* Modules of Interest */}
             <div style={{ marginBottom: '1.25rem' }}>
-              <label className="form-label" style={{ color: '#cbd5e1', fontSize: '0.8rem', marginBottom: '0.5rem', display: 'block' }}>
+              <label className="form-label" style={{ color: 'var(--text-secondary)', fontSize: '0.8rem', marginBottom: '0.5rem', display: 'block' }}>
                 Key Modules of Interest
               </label>
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.5rem' }}>
@@ -734,7 +734,7 @@ export const LoginPage: React.FC = () => {
             </div>
 
             <div className="form-group" style={{ marginBottom: '1.5rem' }}>
-              <label className="form-label" style={{ color: '#cbd5e1', fontSize: '0.8rem' }}>
+              <label className="form-label" style={{ color: 'var(--text-secondary)', fontSize: '0.8rem' }}>
                 Specific Goals / Questions (Optional)
               </label>
               <textarea

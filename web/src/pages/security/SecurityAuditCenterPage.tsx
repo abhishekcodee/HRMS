@@ -97,7 +97,7 @@ export const SecurityAuditCenterPage: React.FC = () => {
   return (
     <div style={{ padding: '24px', maxWidth: '1400px', margin: '0 auto' }}>
       {/* Banner */}
-      <div
+      <div className="fr-hero"
         style={{
           background: 'linear-gradient(135deg, #0F172A 0%, #1E293B 100%)',
           borderRadius: '16px',

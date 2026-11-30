@@ -87,7 +87,7 @@ export const RequestDemoPage: React.FC = () => {
         display: 'flex',
         alignItems: 'center',
         justifyContent: 'center',
-        background: 'radial-gradient(circle at 50% 20%, rgba(30, 41, 59, 0.95), rgba(15, 23, 42, 1))',
+        background: 'var(--bg-subtle)',
         padding: '2.5rem 1rem',
       }}
     >
@@ -98,22 +98,22 @@ export const RequestDemoPage: React.FC = () => {
             alt={branding.name || 'Wokhman'}
             style={{ maxHeight: '70px', maxWidth: '240px', marginBottom: '0.75rem', objectFit: 'contain' }}
           />
-          <h1 style={{ fontSize: '1.65rem', fontWeight: 700, color: '#f8fafc', margin: 0, letterSpacing: '-0.02em' }}>
+          <h1 style={{ fontSize: '1.65rem', fontWeight: 700, color: 'var(--text-primary)', margin: 0, letterSpacing: '-0.02em' }}>
             Request Enterprise HRMS Demo
           </h1>
-          <p style={{ color: '#94a3b8', fontSize: '0.875rem', marginTop: '0.35rem' }}>
+          <p style={{ color: 'var(--text-muted)', fontSize: '0.875rem', marginTop: '0.35rem' }}>
             Experience automated biometrics, multi-tenant workflows, and smart payroll.
           </p>
         </div>
 
         <Card
           style={{
-            background: 'rgba(30, 41, 59, 0.85)',
+            background: 'var(--bg-surface)',
             backdropFilter: 'blur(16px)',
-            border: '1px solid rgba(255, 255, 255, 0.1)',
+            border: '1px solid var(--border-color)',
             borderRadius: '16px',
             padding: '2rem',
-            boxShadow: '0 20px 40px rgba(0, 0, 0, 0.4)',
+            boxShadow: 'var(--shadow-md)',
           }}
         >
           {demoToken ? (
@@ -123,8 +123,8 @@ export const RequestDemoPage: React.FC = () => {
                   width: '60px',
                   height: '60px',
                   borderRadius: '50%',
-                  background: 'rgba(16, 185, 129, 0.15)',
-                  color: '#10b981',
+                  background: 'var(--success-bg)',
+                  color: 'var(--success-text)',
                   display: 'flex',
                   alignItems: 'center',
                   justifyContent: 'center',
@@ -133,10 +133,10 @@ export const RequestDemoPage: React.FC = () => {
               >
                 <CheckCircle2 size={36} />
               </div>
-              <h2 style={{ fontSize: '1.4rem', fontWeight: 700, color: '#f8fafc', marginBottom: '0.5rem' }}>
+              <h2 style={{ fontSize: '1.4rem', fontWeight: 700, color: 'var(--text-primary)', marginBottom: '0.5rem' }}>
                 Demo Access Approved!
               </h2>
-              <p style={{ color: '#94a3b8', fontSize: '0.9rem', lineHeight: 1.6, maxWidth: '400px', margin: '0 auto 1.75rem' }}>
+              <p style={{ color: 'var(--text-muted)', fontSize: '0.9rem', lineHeight: 1.6, maxWidth: '400px', margin: '0 auto 1.75rem' }}>
                 Thank you, <strong>{fullName}</strong>. We have activated an isolated enterprise preview session for <strong>{companyName}</strong>.
               </p>
               <Button
@@ -148,7 +148,7 @@ export const RequestDemoPage: React.FC = () => {
                   fontSize: '1rem',
                   fontWeight: 600,
                   borderRadius: '8px',
-                  background: 'linear-gradient(135deg, #4f46e5 0%, #3b82f6 100%)',
+                  background: 'var(--primary-500)',
                   display: 'flex',
                   alignItems: 'center',
                   justifyContent: 'center',
@@ -168,11 +168,11 @@ export const RequestDemoPage: React.FC = () => {
 
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '1rem', marginBottom: '1rem' }}>
                 <div className="form-group">
-                  <label className="form-label" style={{ color: '#cbd5e1', fontSize: '0.8rem' }}>
-                    Full Name <span style={{ color: '#f87171' }}>*</span>
+                  <label className="form-label" style={{ color: 'var(--text-secondary)', fontSize: '0.8rem' }}>
+                    Full Name <span style={{ color: 'var(--error-text)' }}>*</span>
                   </label>
                   <div style={{ position: 'relative' }}>
-                    <span style={{ position: 'absolute', left: '10px', top: '50%', transform: 'translateY(-50%)', color: '#64748b' }}>
+                    <span style={{ position: 'absolute', left: '10px', top: '50%', transform: 'translateY(-50%)', color: 'var(--text-muted)' }}>
                       <User size={15} />
                     </span>
                     <input
@@ -188,11 +188,11 @@ export const RequestDemoPage: React.FC = () => {
                 </div>
 
                 <div className="form-group">
-                  <label className="form-label" style={{ color: '#cbd5e1', fontSize: '0.8rem' }}>
-                    Business Email <span style={{ color: '#f87171' }}>*</span>
+                  <label className="form-label" style={{ color: 'var(--text-secondary)', fontSize: '0.8rem' }}>
+                    Business Email <span style={{ color: 'var(--error-text)' }}>*</span>
                   </label>
                   <div style={{ position: 'relative' }}>
-                    <span style={{ position: 'absolute', left: '10px', top: '50%', transform: 'translateY(-50%)', color: '#64748b' }}>
+                    <span style={{ position: 'absolute', left: '10px', top: '50%', transform: 'translateY(-50%)', color: 'var(--text-muted)' }}>
                       <Mail size={15} />
                     </span>
                     <input
@@ -210,11 +210,11 @@ export const RequestDemoPage: React.FC = () => {
 
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '1rem', marginBottom: '1rem' }}>
                 <div className="form-group">
-                  <label className="form-label" style={{ color: '#cbd5e1', fontSize: '0.8rem' }}>
-                    Phone Number <span style={{ color: '#f87171' }}>*</span>
+                  <label className="form-label" style={{ color: 'var(--text-secondary)', fontSize: '0.8rem' }}>
+                    Phone Number <span style={{ color: 'var(--error-text)' }}>*</span>
                   </label>
                   <div style={{ position: 'relative' }}>
-                    <span style={{ position: 'absolute', left: '10px', top: '50%', transform: 'translateY(-50%)', color: '#64748b' }}>
+                    <span style={{ position: 'absolute', left: '10px', top: '50%', transform: 'translateY(-50%)', color: 'var(--text-muted)' }}>
                       <Phone size={15} />
                     </span>
                     <input
@@ -230,11 +230,11 @@ export const RequestDemoPage: React.FC = () => {
                 </div>
 
                 <div className="form-group">
-                  <label className="form-label" style={{ color: '#cbd5e1', fontSize: '0.8rem' }}>
-                    Company Name <span style={{ color: '#f87171' }}>*</span>
+                  <label className="form-label" style={{ color: 'var(--text-secondary)', fontSize: '0.8rem' }}>
+                    Company Name <span style={{ color: 'var(--error-text)' }}>*</span>
                   </label>
                   <div style={{ position: 'relative' }}>
-                    <span style={{ position: 'absolute', left: '10px', top: '50%', transform: 'translateY(-50%)', color: '#64748b' }}>
+                    <span style={{ position: 'absolute', left: '10px', top: '50%', transform: 'translateY(-50%)', color: 'var(--text-muted)' }}>
                       <Building size={15} />
                     </span>
                     <input
@@ -252,7 +252,7 @@ export const RequestDemoPage: React.FC = () => {
 
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '1rem', marginBottom: '1.25rem' }}>
                 <div className="form-group">
-                  <label className="form-label" style={{ color: '#cbd5e1', fontSize: '0.8rem' }}>
+                  <label className="form-label" style={{ color: 'var(--text-secondary)', fontSize: '0.8rem' }}>
                     Company Size
                   </label>
                   <select
@@ -270,7 +270,7 @@ export const RequestDemoPage: React.FC = () => {
                 </div>
 
                 <div className="form-group">
-                  <label className="form-label" style={{ color: '#cbd5e1', fontSize: '0.8rem' }}>
+                  <label className="form-label" style={{ color: 'var(--text-secondary)', fontSize: '0.8rem' }}>
                     Industry
                   </label>
                   <select
@@ -289,7 +289,7 @@ export const RequestDemoPage: React.FC = () => {
               </div>
 
               <div style={{ marginBottom: '1.25rem' }}>
-                <label className="form-label" style={{ color: '#cbd5e1', fontSize: '0.8rem', marginBottom: '0.5rem', display: 'block' }}>
+                <label className="form-label" style={{ color: 'var(--text-secondary)', fontSize: '0.8rem', marginBottom: '0.5rem', display: 'block' }}>
                   Modules of Interest
                 </label>
                 <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.5rem' }}>
@@ -324,7 +324,7 @@ export const RequestDemoPage: React.FC = () => {
               </div>
 
               <div className="form-group" style={{ marginBottom: '1.5rem' }}>
-                <label className="form-label" style={{ color: '#cbd5e1', fontSize: '0.8rem' }}>
+                <label className="form-label" style={{ color: 'var(--text-secondary)', fontSize: '0.8rem' }}>
                   Specific Requirements (Optional)
                 </label>
                 <textarea
@@ -359,7 +359,7 @@ export const RequestDemoPage: React.FC = () => {
           <Link
             to="/login"
             style={{
-              color: '#94a3b8',
+              color: 'var(--text-muted)',
               fontSize: '0.85rem',
               display: 'inline-flex',
               alignItems: 'center',

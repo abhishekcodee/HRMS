@@ -278,7 +278,7 @@ export const Dashboard: React.FC = () => {
         {/* Employee Header Banner */}
         <div
           style={{
-            background: 'linear-gradient(135deg, var(--bg-sidebar) 0%, var(--bg-surface-hover) 100%)',
+            background: 'var(--bg-surface)',
             border: '1px solid var(--border-color)',
             borderRadius: 'var(--radius-xl)',
             padding: '1.75rem 2rem',

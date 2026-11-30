@@ -272,6 +272,10 @@ export const Layout: React.FC<{ children?: React.ReactNode }> = ({ children }) =
   };
 
   const activeGroup = visibleGroups.find(group => group.items.some(item => pathMatches(item.path)))?.id;
+  const activeGroupConfig = visibleGroups.find(group => group.id === activeGroup);
+  const activeNavItem = allNavItems.find(item => pathMatches(item.path));
+  const crumbSection = activeGroupConfig && activeGroupConfig.label !== activeNavItem?.label ? activeGroupConfig.label : null;
+  const crumbPage = activeNavItem?.label || (location.pathname.startsWith('/my-profile') ? 'My Profile' : 'Home');
 
   // Auto-expand group that contains active route without collapsing any other open groups!
   useEffect(() => {
@@ -489,28 +493,12 @@ export const Layout: React.FC<{ children?: React.ReactNode }> = ({ children }) =
 
           <div className="sidebar-footer">
             {!collapsed && (
-              <div
-                style={{
-                  padding: '0.75rem',
-                  backgroundColor: 'var(--bg-surface)',
-                  borderRadius: 'var(--radius-md)',
-                  border: '1px solid var(--border-color)',
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'space-between'
-                }}
-              >
-                <div>
-                  <div style={{ fontSize: '0.725rem', color: 'var(--text-muted)', textTransform: 'uppercase', fontWeight: 700 }}>
-                    Active Context
-                  </div>
-                  <div style={{ fontSize: '0.875rem', fontWeight: 600, color: 'var(--text-primary)' }}>
-                    {role} Role
-                  </div>
+              <div className="fr-user-row">
+                <Avatar name={user?.fullName || 'User'} src={user?.profilePhoto || undefined} size="sm" />
+                <div className="fr-user-meta">
+                  <span className="fr-user-name">{user?.fullName || 'User'}</span>
+                  <span className="fr-user-role">{String(role).toLowerCase()}</span>
                 </div>
-                <Badge variant={role === UserRole.ADMIN ? 'error' : role === UserRole.EMPLOYER ? 'warning' : 'success'}>
-                  {role}
-                </Badge>
               </div>
             )}
           </div>
@@ -529,20 +517,23 @@ export const Layout: React.FC<{ children?: React.ReactNode }> = ({ children }) =
               >
                 {mobileOpen ? <X size={20} /> : <Menu size={20} />}
               </button>
-              <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-                <Button
-                  variant="outline"
-                  size="sm"
-                  icon={<Search size={16} />}
-                  onClick={() => setSearchOpen(true)}
-                  style={{ color: 'var(--text-muted)', fontWeight: 400 }}
-                >
-                  <span className="search-btn-text">Search system...</span> <kbd className="search-btn-kbd" style={{ marginLeft: '1rem', fontSize: '0.7rem', backgroundColor: 'var(--bg-surface-hover)', padding: '0.1rem 0.4rem', borderRadius: '4px' }}>Ctrl K</kbd>
-                </Button>
-              </div>
+              <nav className="fr-breadcrumbs" aria-label="Breadcrumb">
+                {crumbSection && (
+                  <>
+                    <span className="fr-crumb-section">{crumbSection}</span>
+                    <span className="fr-crumb-sep">/</span>
+                  </>
+                )}
+                <span className="fr-crumb-current">{crumbPage}</span>
+              </nav>
             </div>
 
             <div className="header-right">
+              <button type="button" className="fr-search-btn" onClick={() => setSearchOpen(true)} aria-label="Search">
+                <Search size={15} />
+                <span className="fr-search-label">Search</span>
+                <kbd>Ctrl K</kbd>
+              </button>
               {/* Super Admin Multi-Tenant Company Scope Selector */}
               {isSuper && (
                 <div

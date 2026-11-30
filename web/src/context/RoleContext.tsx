@@ -17,10 +17,21 @@ const RoleContext = createContext<RoleContextType | undefined>(undefined);
 export const RoleProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const { user, activeRoleView, switchRoleView } = useAuth();
   const { unreadCount } = useNotifications();
-  const [theme, setTheme] = useState<'dark' | 'light'>('dark');
+  const [theme, setTheme] = useState<'dark' | 'light'>(() => {
+    try {
+      return localStorage.getItem('hrms_theme') === 'dark' ? 'dark' : 'light';
+    } catch {
+      return 'light';
+    }
+  });
 
   useEffect(() => {
     document.documentElement.setAttribute('data-theme', theme);
+    try {
+      localStorage.setItem('hrms_theme', theme);
+    } catch {
+      /* storage unavailable: theme still applies for this visit */
+    }
   }, [theme]);
 
   const toggleTheme = () => {
