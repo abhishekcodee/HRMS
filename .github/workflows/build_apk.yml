@@ -16,6 +16,8 @@ jobs:
   build-apk:
     name: Build Flutter Release APK
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
     steps:
       - name: Checkout Code
         uses: actions/checkout@v4
@@ -54,3 +56,23 @@ jobs:
             mobile/build/app/outputs/flutter-apk/*.apk
             build/app/outputs/flutter-apk/*.apk
           if-no-files-found: error
+
+      - name: Rename APK for download
+        if: github.event_name != 'pull_request'
+        run: cp mobile/build/app/outputs/flutter-apk/app-release.apk HRMS-mobile.apk
+
+      # Publishes a fixed download link:
+      # https://github.com/<owner>/<repo>/releases/download/mobile-latest/HRMS-mobile.apk
+      - name: Publish APK to the mobile-latest release
+        if: github.event_name != 'pull_request'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: mobile-latest
+          name: HRMS Mobile (latest build)
+          target_commitish: ${{ github.sha }}
+          prerelease: true
+          make_latest: false
+          body: |
+            Latest Android APK of the HRMS mobile app, built from ${{ github.ref_name }} @ ${{ github.sha }}.
+            Download HRMS-mobile.apk below and open it on your Android phone.
+          files: HRMS-mobile.apk
