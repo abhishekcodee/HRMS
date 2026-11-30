@@ -1,3 +1,5 @@
+import { SafeString, renderTemplate, validateTemplate } from './templateEngine.js';
+
 export interface VariableContext {
   employee?: {
     name?: string;
@@ -54,6 +56,8 @@ export interface VariableContext {
     name?: string;
     designation?: string;
   };
+  /** Extra values and tables for smart templates, e.g. salary_breakup rows or offer terms */
+  extra?: Record<string, any>;
 }
 
 function formatCurr(val: string | number | undefined): string {
@@ -140,6 +144,27 @@ export function resolveTemplateVariables(templateContent: string, ctx: VariableC
     '{{authorized_person_designation}}': ctx.hr?.designation || '',
     '{{hr_designation}}': ctx.hr?.designation || '',
   };
+
+  // Smart templates (Frappe / Jinja style): {{ value | filter }}, {% if %}, {% for %}.
+  // Every legacy {{variable}} is available by the same name; context objects too (employee.name, salary.basicSalary…).
+  const data: Record<string, any> = {
+    employee: ctx.employee || {},
+    company: ctx.company || {},
+    salary: ctx.salary || {},
+    document: ctx.document || {},
+    hr: ctx.hr || {},
+    today: new Date().toISOString().split('T')[0],
+  };
+  for (const [key, value] of Object.entries(replacements)) data[key.slice(2, -2)] = value;
+  data.company_logo = new SafeString(replacements['{{company_logo}}']);
+  Object.assign(data, ctx.extra || {});
+  if (validateTemplate(templateContent) === null) {
+    try {
+      return renderTemplate(templateContent, data);
+    } catch {
+      /* fall back to plain replacement below */
+    }
+  }
 
   let resolved = templateContent;
   for (const [varName, value] of Object.entries(replacements)) {

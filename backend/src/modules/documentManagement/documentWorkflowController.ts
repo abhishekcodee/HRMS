@@ -6,6 +6,7 @@ import { AuthRequest } from '../../middleware/authMiddleware.js';
 import { logger } from '../../utils/logger.js';
 import { resolveTemplateVariables } from './variableResolver.js';
 import { generateDocumentReferenceNumber } from './numberingEngine.js';
+import { salaryBreakup, sanitiseExtra } from './documentData.js';
 import { logSecurityEvent, extractReqSecurityContext } from '../../security/securityAuditLogger.js';
 
 export async function generateDocument(req: AuthRequest, res: Response): Promise<void> {
@@ -101,7 +102,7 @@ export async function generateDocument(req: AuthRequest, res: Response): Promise
 
     // 4. Fetch Company Details
     const [compRows]: any = await pool.query(
-      `SELECT name, registered_address, email, phone, logo_path FROM companies WHERE id = ? OR deleted_at IS NULL LIMIT 1`,
+      `SELECT name, registered_address, email, phone, logo_path FROM companies WHERE id = ? AND deleted_at IS NULL LIMIT 1`,
       [companyId]
     );
 
@@ -138,6 +139,11 @@ export async function generateDocument(req: AuthRequest, res: Response): Promise
       hr: {
         name: signatoryName,
         designation: signatoryDesignation,
+      },
+      // Tables and extra values for smart templates ({% for row in salary_breakup %} …)
+      extra: {
+        ...sanitiseExtra(customVariables),
+        salary_breakup: await salaryBreakup(companyId, emp.user_id, Number(salaryData?.monthlyGross ?? salaryData?.monthlySalary ?? emp.salary) || 0),
       },
     });
 
