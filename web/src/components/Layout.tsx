@@ -40,6 +40,7 @@ import {
   MessageSquare,
   Globe,
   Palette,
+  Clock,
 } from 'lucide-react';
 import { fetchTotalUnreadChatCount } from '../services/chatApi';
 
@@ -178,6 +179,7 @@ export const Layout: React.FC<{ children?: React.ReactNode }> = ({ children }) =
       items: [
         { path: '/attendance', label: 'Attendance', icon: <CalendarDays size={18} />, roles: [UserRole.ADMIN, UserRole.EMPLOYER, 'SUPER_ADMIN', UserRole.DEMO, 'demo'] },
         { path: '/my-attendance', label: 'My Attendance', icon: <CalendarDays size={18} />, roles: [UserRole.EMPLOYEE] },
+        { path: '/shifts', label: 'Shifts & Requests', icon: <Clock size={18} />, roles: [UserRole.ADMIN, UserRole.EMPLOYER, UserRole.EMPLOYEE, 'SUPER_ADMIN'] },
         { path: '/biometrics', label: 'eSSL Biometric Machines', icon: <Fingerprint size={18} />, roles: [UserRole.ADMIN, UserRole.EMPLOYER, 'SUPER_ADMIN'] },
         { path: '/leave', label: 'Leave', icon: <FileCheck2 size={18} />, roles: [UserRole.ADMIN, UserRole.EMPLOYER, 'SUPER_ADMIN', UserRole.DEMO, 'demo'] },
         { path: '/leave-claims', label: 'Comp-off & Encashment', icon: <FileCheck2 size={18} />, roles: [UserRole.ADMIN, UserRole.EMPLOYER, UserRole.EMPLOYEE, 'SUPER_ADMIN'] },

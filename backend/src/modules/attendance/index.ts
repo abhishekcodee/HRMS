@@ -14,6 +14,7 @@ import {
   getFeedLinkHandler,
   revokeFeedLinkHandler,
 } from './attendanceFeedController.js';
+import { shiftRouter } from './shifts/shiftRoutes.js';
 
 /**
  * Attendance Module Boundary
@@ -21,6 +22,9 @@ import {
  * Employees do NOT manually create raw attendance.
  */
 const router = Router();
+
+// Shift types, assignments, shift requests and on-duty / WFH requests
+router.use(shiftRouter);
 
 // Live Excel link management (the public feed itself is mounted at /api/v1/attendance-feed/:token)
 router.get('/feed-link', requireRole(['admin', 'employer']), getFeedLinkHandler);
