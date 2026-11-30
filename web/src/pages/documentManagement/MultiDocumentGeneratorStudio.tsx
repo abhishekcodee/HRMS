@@ -1152,12 +1152,11 @@ export const MultiDocumentGeneratorStudio: React.FC = () => {
           alignItems: 'center',
           marginBottom: '24px',
           padding: '24px',
-          background: 'linear-gradient(135deg, var(--glass-surface-2) 0%, var(--bg-overlay) 100%)',
+          background: 'var(--bg-surface)',
           borderRadius: 'var(--radius-xl)',
           color: 'var(--text-primary)',
           border: '1px solid var(--border-color)',
-          borderTop: '1px solid rgba(255, 255, 255, 0.15)',
-          boxShadow: 'var(--shadow-lg)',
+          boxShadow: 'none',
         }}
       >
         <div>

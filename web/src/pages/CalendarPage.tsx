@@ -254,17 +254,17 @@ export const CalendarPage: React.FC = () => {
         <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', flexWrap: 'wrap' }}>
           <div style={{ padding: '0.5rem 1rem', borderRadius: 'var(--radius-md)', backgroundColor: 'rgba(168, 85, 247, 0.15)', border: '1px solid rgba(168, 85, 247, 0.3)', display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
             <Cake size={18} color="#c084fc" />
-            <span style={{ fontSize: '0.85rem', fontWeight: 700, color: '#e9d5ff' }}>{birthdayCount} Birthdays</span>
+            <span style={{ fontSize: '0.85rem', fontWeight: 700, color: '#7e22ce' }}>{birthdayCount} Birthdays</span>
           </div>
 
           <div style={{ padding: '0.5rem 1rem', borderRadius: 'var(--radius-md)', backgroundColor: 'rgba(34, 197, 94, 0.15)', border: '1px solid rgba(34, 197, 94, 0.3)', display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
             <PartyPopper size={18} color="#4ade80" />
-            <span style={{ fontSize: '0.85rem', fontWeight: 700, color: '#bbf7d0' }}>{festivalCount} Festivals & Holidays</span>
+            <span style={{ fontSize: '0.85rem', fontWeight: 700, color: 'var(--success-text)' }}>{festivalCount} Festivals & Holidays</span>
           </div>
 
           <div style={{ padding: '0.5rem 1rem', borderRadius: 'var(--radius-md)', backgroundColor: 'rgba(245, 158, 11, 0.15)', border: '1px solid rgba(245, 158, 11, 0.3)', display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
             <Palmtree size={18} color="#fbbf24" />
-            <span style={{ fontSize: '0.85rem', fontWeight: 700, color: '#fef08a' }}>{leaveCount} Approved Leaves</span>
+            <span style={{ fontSize: '0.85rem', fontWeight: 700, color: 'var(--warning-text)' }}>{leaveCount} Approved Leaves</span>
           </div>
 
           {isAdminOrEmployer && (

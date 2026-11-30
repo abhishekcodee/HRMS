@@ -17,6 +17,8 @@ import {
   ymd,
 } from './payrollCalculator.js';
 import { PayrollSettings, loadPayrollSettings } from './payrollSettings.js';
+import { unpaidLeaveCodes } from '../leave/engine/leaveEngineService.js';
+import { AdditionalSalaryLine, dueAdditionalSalaries, recordAdditionalSalaryPayments, totals as additionalTotals } from './additionalSalary.js';
 import { ensurePayrollSchema } from './payrollSchemaSetup.js';
 
 const APPROVED_LEAVE_SQL = `(UPPER(lr.status) = 'APPROVED' OR UPPER(lr.employer_status) = 'APPROVED' OR UPPER(lr.admin_status) = 'APPROVED')
@@ -169,6 +171,8 @@ export async function loadCompanyMonthData(
       }
     }
 
+    // Leave types the company configured as unpaid (Leave Without Pay style) are loss of pay too
+    const unpaidCodes = await unpaidLeaveCodes(companyId);
     const [leaveRows]: any = await pool.query(
       `SELECT lr.user_id, lr.leave_type, lr.start_date, lr.end_date, lr.half_day FROM leave_requests lr
        WHERE lr.user_id IN (${ph}) AND lr.start_date <= ? AND lr.end_date >= ? AND ${APPROVED_LEAVE_SQL}`,
@@ -186,7 +190,7 @@ export async function loadCompanyMonthData(
       const lastDay = Number(to.split('-')[2]);
       for (let d = fd; d <= lastDay; d++) {
         const date = ymd(fy, fm, d);
-        byDate.set(date, { leaveType: normaliseLeaveType(l.leave_type), paid: isPaidLeaveType(l.leave_type), half: !!l.half_day });
+        byDate.set(date, { leaveType: normaliseLeaveType(l.leave_type), paid: isPaidLeaveType(l.leave_type) && !unpaidCodes.has(String(l.leave_type).toUpperCase()), half: !!l.half_day });
       }
     }
   }
@@ -298,7 +302,13 @@ export async function generatePayrollRun(companyId: string, month: number, year:
   const arrears = new Map<string, number>();
   const declarations = new Map<string, any>();
   const structures = new Map<string, any>();
+  let additional = new Map<string, AdditionalSalaryLine[]>();
   if (ids.length > 0) {
+    try {
+      additional = await dueAdditionalSalaries(companyId, year, month, ids);
+    } catch (err: any) {
+      logger.warn(`Additional salary lookup skipped: ${err.message}`);
+    }
     const ph = ids.map(() => '?').join(',');
     const safe = async (sql: string, params: any[]) => {
       try { const [rows]: any = await pool.query(sql, params); return rows as any[]; } catch (err: any) { logger.warn(`Payroll lookup skipped: ${err.message}`); return []; }
@@ -384,6 +394,8 @@ export async function generatePayrollRun(companyId: string, month: number, year:
           loanEmi: loans.get(emp.id) || 0,
           reimbursements: reimb.get(emp.id) || 0,
           arrears: arrears.get(emp.id) || 0,
+          bonus: additionalTotals(additional.get(emp.id)).earnings,
+          otherDeductions: additionalTotals(additional.get(emp.id)).deductions,
         },
         monthInputFor(data, emp.id),
         settings
@@ -420,6 +432,7 @@ export async function generatePayrollRun(companyId: string, month: number, year:
         statutoryDetails: { pf: result.pf, esic: result.esic, pt: result.pt, tds: result.tds },
         policy: { payableDaysPolicy: settings.payableDaysPolicy, basicPercent: settings.basicPercent, hraPercentOfBasic: settings.hraPercentOfBasic, missingAttendanceRule: settings.missingAttendanceRule },
         warnings: result.warnings,
+        additionalSalary: additional.get(emp.id) || [],
         summary: { grossEarnings: result.grossEarnings, totalDeductions: result.totalDeductions, netSalary: result.netSalary, employerCost: result.employerCost },
       };
 
@@ -475,9 +488,17 @@ export async function generatePayrollRun(companyId: string, month: number, year:
  * Guarded so it only happens once per run.
  */
 export async function finaliseApprovedRun(runId: string, companyId: string): Promise<void> {
-  const [items]: any = await pool.query('SELECT employee_id, loan_emi_deduction, reimbursements_amount, arrears_amount FROM payroll_items WHERE payroll_run_id = ? AND company_id = ?', [runId, companyId]);
+  const [items]: any = await pool.query('SELECT employee_id, loan_emi_deduction, reimbursements_amount, arrears_amount, calculation_breakdown_json FROM payroll_items WHERE payroll_run_id = ? AND company_id = ?', [runId, companyId]);
+  const [runRows]: any = await pool.query('SELECT payroll_year, payroll_month FROM payroll_runs WHERE id = ? AND company_id = ?', [runId, companyId]);
   for (const it of items) {
     try {
+      // Additional salary (bonus, encashment, recoveries…) included in this run is now paid
+      const lines: AdditionalSalaryLine[] = (() => {
+        try { return JSON.parse(it.calculation_breakdown_json || '{}').additionalSalary || []; } catch { return []; }
+      })();
+      if (lines.length && runRows[0]) {
+        await recordAdditionalSalaryPayments(runId, Number(runRows[0].payroll_year), Number(runRows[0].payroll_month), lines);
+      }
       if (Number(it.reimbursements_amount) > 0) {
         await pool.query(`UPDATE reimbursements SET status = 'PAID', payroll_run_id = ? WHERE employee_id = ? AND UPPER(status) = 'APPROVED' AND (payroll_run_id IS NULL OR payroll_run_id = ?)`, [runId, it.employee_id, runId]);
       }

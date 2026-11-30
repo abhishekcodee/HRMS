@@ -275,7 +275,7 @@ export const AppointmentLetterGeneratorPage: React.FC = () => {
   return (
     <div style={{ padding: '24px', maxWidth: '1400px', margin: '0 auto' }}>
       {/* Top Banner Header */}
-      <div
+      <div className="fr-hero"
         style={{
           display: 'flex',
           justifyContent: 'space-between',
@@ -314,15 +314,16 @@ export const AppointmentLetterGeneratorPage: React.FC = () => {
         </div>
 
         {/* Tab Switcher */}
-        <div style={{ display: 'flex', gap: '8px', background: 'rgba(255,255,255,0.1)', padding: '6px', borderRadius: '10px' }}>
+        <div style={{ display: 'flex', gap: '8px', background: 'var(--bg-input)', padding: '3px', borderRadius: '8px' }}>
           <button
             onClick={() => setActiveTab('create')}
             style={{
               padding: '8px 16px',
               borderRadius: '8px',
               border: 'none',
-              background: activeTab === 'create' ? '#3B82F6' : 'transparent',
-              color: '#FFF',
+              background: activeTab === 'create' ? 'var(--bg-surface)' : 'transparent',
+              color: activeTab === 'create' ? 'var(--text-primary)' : 'var(--text-secondary)',
+              boxShadow: activeTab === 'create' ? 'var(--shadow-sm)' : 'none',
               fontWeight: 600,
               fontSize: '13px',
               cursor: 'pointer',
@@ -340,8 +341,9 @@ export const AppointmentLetterGeneratorPage: React.FC = () => {
               padding: '8px 16px',
               borderRadius: '8px',
               border: 'none',
-              background: activeTab === 'history' ? '#3B82F6' : 'transparent',
-              color: '#FFF',
+              background: activeTab === 'history' ? 'var(--bg-surface)' : 'transparent',
+              color: activeTab === 'history' ? 'var(--text-primary)' : 'var(--text-secondary)',
+              boxShadow: activeTab === 'history' ? 'var(--shadow-sm)' : 'none',
               fontWeight: 600,
               fontSize: '13px',
               cursor: 'pointer',

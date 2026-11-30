@@ -84,7 +84,7 @@ export const EmployeeLockerPage: React.FC = () => {
   return (
     <div style={{ padding: '24px', maxWidth: '1200px', margin: '0 auto' }}>
       {/* Banner */}
-      <div
+      <div className="fr-hero"
         style={{
           background: 'linear-gradient(135deg, #1E1B4B 0%, #312E81 100%)',
           borderRadius: '16px',
@@ -107,7 +107,7 @@ export const EmployeeLockerPage: React.FC = () => {
           </p>
         </div>
 
-        <div style={{ background: 'rgba(255,255,255,0.1)', padding: '10px 16px', borderRadius: '8px', border: '1px solid rgba(255,255,255,0.2)', fontSize: '13px', display: 'flex', alignItems: 'center', gap: '8px' }}>
+        <div style={{ background: 'var(--bg-surface-hover)', padding: '6px 12px', borderRadius: '8px', fontSize: '13px', display: 'flex', alignItems: 'center', gap: '8px' }}>
           <ShieldCheck style={{ width: '18px', height: '18px', color: '#818CF8' }} />
           Cryptographically Signed & Sealed
         </div>

@@ -22,6 +22,12 @@ const EmployeeDetailPage = lazy(() => import('./pages/EmployeeDetailPage'));
 const DepartmentsTeamsPage = lazy(() => import('./pages/DepartmentsTeamsPage'));
 const AttendancePage = lazy(() => import('./pages/AttendancePage'));
 const LeavePage = lazy(() => import('./pages/LeavePage'));
+const LeaveSettingsPage = lazy(() => import('./pages/LeaveSettingsPage'));
+const LeaveClaimsPage = lazy(() => import('./pages/LeaveClaimsPage'));
+const AdditionalSalaryPage = lazy(() => import('./pages/AdditionalSalaryPage'));
+const ShiftsPage = lazy(() => import('./pages/ShiftsPage'));
+const ExpensesPage = lazy(() => import('./pages/ExpensesPage'));
+const LifecyclePage = lazy(() => import('./pages/LifecyclePage'));
 const DocumentsPage = lazy(() => import('./pages/DocumentsPage'));
 const ReportsPage = lazy(() => import('./pages/ReportsPage'));
 const SettingsPage = lazy(() => import('./pages/SettingsPage'));
@@ -156,6 +162,11 @@ export function App() {
                       {/* Leave Management */}
                       <Route path="/leave" element={<LeavePage />} />
                       <Route path="/my-leave" element={<LeavePage />} />
+                      <Route path="/leave-settings" element={<ProtectedRoute adminOnly><LeaveSettingsPage /></ProtectedRoute>} />
+                      <Route path="/leave-claims" element={<LeaveClaimsPage />} />
+                      <Route path="/shifts" element={<ShiftsPage />} />
+                      <Route path="/expenses" element={<ExpensesPage />} />
+                      <Route path="/onboarding-exit" element={<LifecyclePage />} />
 
                       {/* Calendar & Company Events */}
                       <Route path="/calendar" element={<CalendarPage />} />
@@ -179,6 +190,7 @@ export function App() {
                       <Route path="/payroll/processing" element={<ProtectedRoute hrOnly><PayrollProcessingPage /></ProtectedRoute>} />
                       <Route path="/my-payslips" element={<MyPayslipsPage />} />
                       <Route path="/payroll/upcoming" element={<ProtectedRoute hrOnly><UpcomingPayrollPage /></ProtectedRoute>} />
+                      <Route path="/payroll/additional-salary" element={<ProtectedRoute hrOnly><AdditionalSalaryPage /></ProtectedRoute>} />
                       <Route path="/payroll/structures" element={<ProtectedRoute hrOnly><SalaryStructuresPage /></ProtectedRoute>} />
                       <Route path="/payroll/statutory" element={<ProtectedRoute hrOnly><StatutorySettingsPage /></ProtectedRoute>} />
                       <Route path="/payroll/bank-transfer" element={<ProtectedRoute hrOnly><BankTransferPage /></ProtectedRoute>} />

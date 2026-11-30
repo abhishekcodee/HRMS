@@ -8,6 +8,8 @@ import { logger } from '../../utils/logger.js';
 import { AuthRequest } from '../../middleware/authMiddleware.js';
 import { getTenantId } from '../../middleware/tenantMiddleware.js';
 import { ensureBiometricSchema } from './biometricSchema.js';
+import { effectiveShift } from '../attendance/shifts/shiftService.js';
+import { ShiftType, attributePunchDate, crossesMidnight, evaluateShiftDay, shiftWindow } from '../attendance/shifts/shiftRules.js';
 import {
   ParsedPunch,
   buildHandshakeResponse,
@@ -216,6 +218,19 @@ export async function recomputeAttendanceDay(
   workDate: string,
   globalRules?: ShiftRules
 ): Promise<void> {
+  // A configured shift (assignment, profile shift or company default) decides the day; else the global rules below
+  // A punch early on this date may be the check-out of last night's shift: refresh that day too
+  const prevDate = new Date(`${workDate}T00:00:00Z`);
+  prevDate.setUTCDate(prevDate.getUTCDate() - 1);
+  const prevDay = prevDate.toISOString().slice(0, 10);
+  const prevShift = await effectiveShift(userId, companyId, prevDay);
+  if (prevShift && crossesMidnight(prevShift)) await recomputeShiftDay(db, userId, companyId, prevDay, prevShift);
+
+  const shift = await effectiveShift(userId, companyId, workDate);
+  if (shift) {
+    await recomputeShiftDay(db, userId, companyId, workDate, shift);
+    return;
+  }
   const [punches]: any = await db.query(
     `SELECT DATE_FORMAT(punch_time, '%Y-%m-%d %H:%i:%s') as punch_time FROM biometric_punch_logs
      WHERE user_id = ? AND punch_time >= ? AND punch_time < ?
@@ -257,8 +272,8 @@ export async function recomputeAttendanceDay(
   else status = isLate ? 'LATE' : 'PRESENT';
 
   const [existing]: any = await db.query('SELECT id, source FROM attendance WHERE user_id = ? AND work_date = ? LIMIT 1', [userId, workDate]);
-  // HR corrections and approved regularisations are never overwritten by later punches
-  if (existing.length > 0 && ['MANUAL', 'REGULARIZED'].includes(String(existing[0].source || '').toUpperCase())) return;
+  // HR corrections, approved regularisations and on-duty/WFH requests are never overwritten by later punches
+  if (existing.length > 0 && PROTECTED_SOURCES.includes(String(existing[0].source || '').toUpperCase())) return;
   if (existing.length === 0) {
     await db.query(
       `INSERT INTO attendance (id, company_id, user_id, work_date, clock_in, clock_out, work_hours, status, late_minutes, overtime_hours, source, notes)
@@ -274,6 +289,45 @@ export async function recomputeAttendanceDay(
       [clockIn, clockOut, workHours, status, lateMinutes, overtime, `eSSL biometric (${punches.length} punch${punches.length > 1 ? 'es' : ''})`, companyId, existing[0].id]
     );
   }
+}
+
+const PROTECTED_SOURCES = ['MANUAL', 'REGULARIZED', 'REQUEST'];
+
+/** Attendance for one shift date: punches inside the shift's window, which may run past midnight. */
+async function recomputeShiftDay(db: Db, userId: string, companyId: string | null, workDate: string, shift: ShiftType): Promise<void> {
+  const w = shiftWindow(shift, workDate);
+  const [rows]: any = await db.query(
+    `SELECT DATE_FORMAT(punch_time, '%Y-%m-%d %H:%i:%s') AS punch_time FROM biometric_punch_logs
+     WHERE user_id = ? AND punch_time >= ? AND punch_time <= ? ORDER BY punch_time ASC`,
+    [userId, w.from, w.to]
+  );
+  const result = evaluateShiftDay(shift, workDate, rows.map((r: any) => toDbDateTime(r.punch_time)));
+  if (!result) return;
+  const [existing]: any = await db.query('SELECT id, source FROM attendance WHERE user_id = ? AND work_date = ? LIMIT 1', [userId, workDate]);
+  if (existing.length > 0 && PROTECTED_SOURCES.includes(String(existing[0].source || '').toUpperCase())) return;
+  const note = `eSSL biometric, ${shift.name} shift (${result.punchCount} punch${result.punchCount > 1 ? 'es' : ''})`;
+  if (existing.length === 0) {
+    await db.query(
+      `INSERT INTO attendance (id, company_id, user_id, work_date, clock_in, clock_out, work_hours, status, late_minutes, early_exit_minutes, overtime_hours, shift_name, source, notes)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'BIOMETRIC', ?)`,
+      [uuidv4(), companyId, userId, workDate, result.clockIn, result.clockOut, result.workHours, result.status, result.lateMinutes, result.earlyExitMinutes, result.overtimeHours, shift.name, note]
+    );
+  } else {
+    await db.query(
+      `UPDATE attendance SET clock_in = ?, clock_out = ?, work_hours = ?, status = ?, late_minutes = ?, early_exit_minutes = ?, overtime_hours = ?,
+         shift_name = ?, source = 'BIOMETRIC', notes = ?, company_id = COALESCE(company_id, ?) WHERE id = ?`,
+      [result.clockIn, result.clockOut, result.workHours, result.status, result.lateMinutes, result.earlyExitMinutes, result.overtimeHours, shift.name, note, companyId, existing[0].id]
+    );
+  }
+}
+
+/** Shift date of a punch: an early-morning punch may close a night shift that began the day before. */
+async function punchWorkDate(userId: string, companyId: string | null, punchTime: string): Promise<string> {
+  const date = punchTime.slice(0, 10);
+  const prev = new Date(`${date}T00:00:00Z`);
+  prev.setUTCDate(prev.getUTCDate() - 1);
+  const prevShift = await effectiveShift(userId, companyId, prev.toISOString().slice(0, 10));
+  return attributePunchDate(punchTime, prevShift);
 }
 
 /**
@@ -302,7 +356,7 @@ async function ingestPunches(db: Db, device: DeviceRow, punches: ParsedPunch[]):
     stored++;
     if (userId) {
       matched++;
-      affected.set(`${userId}|${p.punchTime.slice(0, 10)}`, userId);
+      affected.set(`${userId}|${await punchWorkDate(userId, device.company_id, p.punchTime)}`, userId);
     }
   }
 

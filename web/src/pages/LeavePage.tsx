@@ -15,6 +15,7 @@ import {
   LeaveBalanceRecord,
   LeaveLedgerRecord,
 } from '../services/leaveApi';
+import { leaveEngineApi, LeaveTypeBalance, LeaveTypeConfig } from '../services/leaveEngineApi';
 import {
   Button,
   Card,
@@ -130,14 +131,29 @@ export const LeavePage: React.FC = () => {
     return { allocated, used, pending, remaining: Math.max(0, remaining) };
   }, [balances]);
 
+  // Company leave types (built-in + configured in Leave Settings) and their balances
+  const [leaveTypes, setLeaveTypes] = useState<LeaveTypeConfig[]>([]);
+  const [typeBalances, setTypeBalances] = useState<LeaveTypeBalance[]>([]);
+  const loadTypeBalances = async () => {
+    const [t, b] = await Promise.all([leaveEngineApi.types(), leaveEngineApi.myBalances()]);
+    if (t.ok) setLeaveTypes(t.data.filter((x) => x.isActive));
+    if (b.ok) setTypeBalances(b.data);
+  };
+  useEffect(() => {
+    loadTypeBalances();
+  }, [requests.length]);
+  const otherBalances = typeBalances.filter((b) => !b.isBuiltin && !b.isLwp && (b.allocated > 0 || b.used > 0));
+
   // Available remaining balance for selected type in modal
   // Balance shown for CL / PL; SL is checked by the server and LWP has no balance
   const currentAvailableBalance = useMemo(() => {
     const norm = (form.leaveType || '').toUpperCase();
     if (norm === 'PL') return plSummary.remaining;
     if (norm === 'CL') return clSummary.remaining;
+    const custom = typeBalances.find((b) => b.code === norm);
+    if (custom && !custom.isLwp && !custom.isBuiltin) return custom.remaining;
     return Infinity;
-  }, [form.leaveType, clSummary, plSummary]);
+  }, [form.leaveType, clSummary, plSummary, typeBalances]);
 
   const loadLeaveData = async () => {
     setLoading(true);
@@ -163,6 +179,7 @@ export const LeavePage: React.FC = () => {
   useEffect(() => {
     loadLeaveData();
   }, [activeTab, activeRoleView]);
+
 
   const handleApplySubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -392,6 +409,22 @@ export const LeavePage: React.FC = () => {
           </div>
         </Card>
       </div>
+
+      {otherBalances.length > 0 && (
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(180px, 1fr))', gap: '0.75rem' }}>
+          {otherBalances.map((b) => (
+            <div key={b.code} className="card" style={{ padding: '0.75rem 1rem' }}>
+              <div style={{ fontSize: '0.8125rem', color: 'var(--text-muted)', display: 'flex', alignItems: 'center', gap: 6 }}>
+                <span style={{ width: 8, height: 8, borderRadius: 2, background: b.color }} /> {b.name}
+              </div>
+              <div style={{ fontSize: '1.25rem', fontWeight: 600, marginTop: 2 }}>
+                {b.remaining} <span style={{ fontSize: '0.75rem', fontWeight: 400, color: 'var(--text-muted)' }}>left of {b.allocated}</span>
+              </div>
+              {b.pending > 0 && <div style={{ fontSize: '0.75rem', color: 'var(--warning-text)' }}>{b.pending} pending</div>}
+            </div>
+          ))}
+        </div>
+      )}
 
       {/* Main View Mode Navigation Bar (Requests Directory vs Leave Ledger) */}
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', borderBottom: '1px solid var(--border-color)', paddingBottom: '0.75rem' }}>
@@ -647,12 +680,16 @@ export const LeavePage: React.FC = () => {
           <Select
             label="Leave Type *"
             required
-            options={[
-              { value: 'CL', label: 'CL – Casual Leave' },
-              { value: 'PL', label: 'PL – Privilege Leave' },
-              { value: 'SL', label: 'SL – Sick Leave' },
-              { value: 'LWP', label: 'LWP – Leave Without Pay' },
-            ]}
+            options={
+              leaveTypes.length
+                ? leaveTypes.filter((t) => !t.isCompensatory || typeBalances.find((b) => b.code === t.code && b.remaining > 0)).map((t) => ({ value: t.code, label: `${t.code} – ${t.name}` }))
+                : [
+                    { value: 'CL', label: 'CL – Casual Leave' },
+                    { value: 'PL', label: 'PL – Privilege Leave' },
+                    { value: 'SL', label: 'SL – Sick Leave' },
+                    { value: 'LWP', label: 'LWP – Leave Without Pay' },
+                  ]
+            }
             value={form.leaveType}
             onChange={(e) => setForm({ ...form, leaveType: e.target.value })}
           />

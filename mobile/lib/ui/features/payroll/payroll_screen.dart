@@ -73,9 +73,9 @@ class _PayrollScreenState extends State<PayrollScreen> {
                                 Row(
                                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                                   children: [
-                                    _buildSalaryItem('Gross Salary', '\$${slip.grossSalary.toStringAsFixed(2)}', Colors.black87),
-                                    _buildSalaryItem('Deductions', '-\$${slip.totalDeductions.toStringAsFixed(2)}', Colors.red.shade700),
-                                    _buildSalaryItem('Net Salary', '\$${slip.netSalary.toStringAsFixed(2)}', Colors.green.shade700),
+                                    _buildSalaryItem('Gross Salary', '₹${slip.grossSalary.toStringAsFixed(2)}', Theme.of(context).colorScheme.onSurface),
+                                    _buildSalaryItem('Deductions', '-₹${slip.totalDeductions.toStringAsFixed(2)}', const Color(0xFFCC2929)),
+                                    _buildSalaryItem('Net Salary', '₹${slip.netSalary.toStringAsFixed(2)}', const Color(0xFF137949)),
                                   ],
                                 ),
                                 const SizedBox(height: 12),

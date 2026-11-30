@@ -11,6 +11,7 @@ export const SearchInput: React.FC<SearchInputProps> = ({
   onClear,
   placeholder = 'Search...',
   className = '',
+  style,
   ...props
 }) => {
   return (
@@ -28,7 +29,7 @@ export const SearchInput: React.FC<SearchInputProps> = ({
       <input
         type="text"
         className={`input ${className}`}
-        style={{ paddingLeft: '2.2rem', paddingRight: value ? '2rem' : '0.85rem' }}
+        style={{ ...style, paddingLeft: '2.2rem', paddingRight: value ? '2rem' : '0.85rem' }}
         value={value}
         onChange={onChange}
         placeholder={placeholder}

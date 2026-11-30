@@ -40,6 +40,9 @@ import {
   MessageSquare,
   Globe,
   Palette,
+  Clock,
+  UserCheck,
+  Wallet,
 } from 'lucide-react';
 import { fetchTotalUnreadChatCount } from '../services/chatApi';
 
@@ -167,6 +170,7 @@ export const Layout: React.FC<{ children?: React.ReactNode }> = ({ children }) =
         { path: '/employees', label: 'Employees', icon: <Users size={18} />, roles: [UserRole.ADMIN, UserRole.EMPLOYER, 'SUPER_ADMIN', UserRole.DEMO, 'demo'] },
         { path: '/departments', label: 'Departments', icon: <Building2 size={18} />, roles: [UserRole.ADMIN, UserRole.EMPLOYER, 'SUPER_ADMIN', UserRole.DEMO, 'demo'] },
         { path: '/teams', label: 'Teams', icon: <Users2 size={18} />, roles: [UserRole.ADMIN, UserRole.EMPLOYER, 'SUPER_ADMIN', UserRole.DEMO, 'demo'] },
+        { path: '/onboarding-exit', label: 'Onboarding & Exit', icon: <UserCheck size={18} />, roles: [UserRole.ADMIN, UserRole.EMPLOYER, UserRole.EMPLOYEE, 'SUPER_ADMIN'] },
         { path: '/users-roles', label: 'Users & Roles', icon: <ShieldCheck size={18} />, roles: [UserRole.ADMIN, 'SUPER_ADMIN'] },
         { path: '/my-profile', label: 'My Profile', icon: <User size={18} />, roles: [UserRole.EMPLOYEE] },
       ],
@@ -178,8 +182,11 @@ export const Layout: React.FC<{ children?: React.ReactNode }> = ({ children }) =
       items: [
         { path: '/attendance', label: 'Attendance', icon: <CalendarDays size={18} />, roles: [UserRole.ADMIN, UserRole.EMPLOYER, 'SUPER_ADMIN', UserRole.DEMO, 'demo'] },
         { path: '/my-attendance', label: 'My Attendance', icon: <CalendarDays size={18} />, roles: [UserRole.EMPLOYEE] },
+        { path: '/shifts', label: 'Shifts & Requests', icon: <Clock size={18} />, roles: [UserRole.ADMIN, UserRole.EMPLOYER, UserRole.EMPLOYEE, 'SUPER_ADMIN'] },
         { path: '/biometrics', label: 'eSSL Biometric Machines', icon: <Fingerprint size={18} />, roles: [UserRole.ADMIN, UserRole.EMPLOYER, 'SUPER_ADMIN'] },
         { path: '/leave', label: 'Leave', icon: <FileCheck2 size={18} />, roles: [UserRole.ADMIN, UserRole.EMPLOYER, 'SUPER_ADMIN', UserRole.DEMO, 'demo'] },
+        { path: '/leave-claims', label: 'Comp-off & Encashment', icon: <FileCheck2 size={18} />, roles: [UserRole.ADMIN, UserRole.EMPLOYER, UserRole.EMPLOYEE, 'SUPER_ADMIN'] },
+        { path: '/leave-settings', label: 'Leave Settings', icon: <Settings size={18} />, roles: [UserRole.ADMIN, 'SUPER_ADMIN'] },
         { path: '/my-leave', label: 'My Leave', icon: <FileCheck2 size={18} />, roles: [UserRole.EMPLOYEE] },
         { path: '/calendar', label: 'Company Calendar', icon: <Calendar size={18} />, roles: [UserRole.ADMIN, UserRole.EMPLOYER, 'SUPER_ADMIN', UserRole.DEMO, 'demo'] },
         { path: '/my-calendar', label: 'Company Calendar', icon: <Calendar size={18} />, roles: [UserRole.EMPLOYEE] },
@@ -193,6 +200,8 @@ export const Layout: React.FC<{ children?: React.ReactNode }> = ({ children }) =
         { path: '/payroll/processing', label: 'Run Payroll', icon: <Receipt size={18} />, roles: [UserRole.ADMIN, UserRole.EMPLOYER, 'SUPER_ADMIN'] },
         { path: '/my-payslips', label: 'My Payslips', icon: <Receipt size={18} />, roles: [UserRole.EMPLOYEE] },
         { path: '/payroll/upcoming', label: 'Upcoming Payroll & Claims', icon: <Receipt size={18} />, roles: [UserRole.ADMIN, UserRole.EMPLOYER, 'SUPER_ADMIN', UserRole.DEMO, 'demo'] },
+        { path: '/expenses', label: 'Expenses & Advances', icon: <Wallet size={18} />, roles: [UserRole.ADMIN, UserRole.EMPLOYER, UserRole.EMPLOYEE, 'SUPER_ADMIN'] },
+        { path: '/payroll/additional-salary', label: 'Additional Salary', icon: <Receipt size={18} />, roles: [UserRole.ADMIN, UserRole.EMPLOYER, 'SUPER_ADMIN'] },
         { path: '/payroll/structures', label: 'Salary Structures & Components', icon: <Receipt size={18} />, roles: [UserRole.ADMIN, UserRole.EMPLOYER, 'SUPER_ADMIN', UserRole.DEMO, 'demo'] },
         { path: '/payroll/statutory', label: 'Statutory Rules (PF/ESIC/PT)', icon: <ShieldCheck size={18} />, roles: [UserRole.ADMIN, UserRole.EMPLOYER, 'SUPER_ADMIN'] },
         { path: '/payroll/bank-transfer', label: 'Bank Transfer Advice', icon: <Building2 size={18} />, roles: [UserRole.ADMIN, UserRole.EMPLOYER, 'SUPER_ADMIN'] },
@@ -272,6 +281,10 @@ export const Layout: React.FC<{ children?: React.ReactNode }> = ({ children }) =
   };
 
   const activeGroup = visibleGroups.find(group => group.items.some(item => pathMatches(item.path)))?.id;
+  const activeGroupConfig = visibleGroups.find(group => group.id === activeGroup);
+  const activeNavItem = allNavItems.find(item => pathMatches(item.path));
+  const crumbSection = activeGroupConfig && activeGroupConfig.label !== activeNavItem?.label ? activeGroupConfig.label : null;
+  const crumbPage = activeNavItem?.label || (location.pathname.startsWith('/my-profile') ? 'My Profile' : 'Home');
 
   // Auto-expand group that contains active route without collapsing any other open groups!
   useEffect(() => {
@@ -489,28 +502,12 @@ export const Layout: React.FC<{ children?: React.ReactNode }> = ({ children }) =
 
           <div className="sidebar-footer">
             {!collapsed && (
-              <div
-                style={{
-                  padding: '0.75rem',
-                  backgroundColor: 'var(--bg-surface)',
-                  borderRadius: 'var(--radius-md)',
-                  border: '1px solid var(--border-color)',
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'space-between'
-                }}
-              >
-                <div>
-                  <div style={{ fontSize: '0.725rem', color: 'var(--text-muted)', textTransform: 'uppercase', fontWeight: 700 }}>
-                    Active Context
-                  </div>
-                  <div style={{ fontSize: '0.875rem', fontWeight: 600, color: 'var(--text-primary)' }}>
-                    {role} Role
-                  </div>
+              <div className="fr-user-row">
+                <Avatar name={user?.fullName || 'User'} src={user?.profilePhoto || undefined} size="sm" />
+                <div className="fr-user-meta">
+                  <span className="fr-user-name">{user?.fullName || 'User'}</span>
+                  <span className="fr-user-role">{String(role).toLowerCase()}</span>
                 </div>
-                <Badge variant={role === UserRole.ADMIN ? 'error' : role === UserRole.EMPLOYER ? 'warning' : 'success'}>
-                  {role}
-                </Badge>
               </div>
             )}
           </div>
@@ -529,20 +526,23 @@ export const Layout: React.FC<{ children?: React.ReactNode }> = ({ children }) =
               >
                 {mobileOpen ? <X size={20} /> : <Menu size={20} />}
               </button>
-              <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-                <Button
-                  variant="outline"
-                  size="sm"
-                  icon={<Search size={16} />}
-                  onClick={() => setSearchOpen(true)}
-                  style={{ color: 'var(--text-muted)', fontWeight: 400 }}
-                >
-                  <span className="search-btn-text">Search system...</span> <kbd className="search-btn-kbd" style={{ marginLeft: '1rem', fontSize: '0.7rem', backgroundColor: 'var(--bg-surface-hover)', padding: '0.1rem 0.4rem', borderRadius: '4px' }}>Ctrl K</kbd>
-                </Button>
-              </div>
+              <nav className="fr-breadcrumbs" aria-label="Breadcrumb">
+                {crumbSection && (
+                  <>
+                    <span className="fr-crumb-section">{crumbSection}</span>
+                    <span className="fr-crumb-sep">/</span>
+                  </>
+                )}
+                <span className="fr-crumb-current">{crumbPage}</span>
+              </nav>
             </div>
 
             <div className="header-right">
+              <button type="button" className="fr-search-btn" onClick={() => setSearchOpen(true)} aria-label="Search">
+                <Search size={15} />
+                <span className="fr-search-label">Search</span>
+                <kbd>Ctrl K</kbd>
+              </button>
               {/* Super Admin Multi-Tenant Company Scope Selector */}
               {isSuper && (
                 <div

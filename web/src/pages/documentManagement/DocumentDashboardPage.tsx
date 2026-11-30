@@ -120,7 +120,7 @@ export const DocumentDashboardPage: React.FC = () => {
   return (
     <div style={{ padding: '24px', maxWidth: '1400px', margin: '0 auto' }}>
       {/* Header Banner */}
-      <div
+      <div className="fr-hero"
         style={{
           display: 'flex',
           justifyContent: 'space-between',
@@ -163,7 +163,6 @@ export const DocumentDashboardPage: React.FC = () => {
             variant="secondary"
             onClick={() => navigate('/document-management/types')}
             icon={<FolderTree style={{ width: '16px', height: '16px' }} />}
-            style={{ background: 'rgba(255,255,255,0.1)', color: '#FFF', border: '1px solid rgba(255,255,255,0.2)' }}
           >
             Types & Categories
           </Button>
@@ -171,7 +170,6 @@ export const DocumentDashboardPage: React.FC = () => {
             variant="secondary"
             onClick={() => navigate('/document-management/templates')}
             icon={<FileCode style={{ width: '16px', height: '16px' }} />}
-            style={{ background: 'rgba(255,255,255,0.1)', color: '#FFF', border: '1px solid rgba(255,255,255,0.2)' }}
           >
             Template Builder
           </Button>
@@ -179,7 +177,6 @@ export const DocumentDashboardPage: React.FC = () => {
             variant="primary"
             onClick={() => navigate('/document-management/generate')}
             icon={<PlusCircle style={{ width: '16px', height: '16px' }} />}
-            style={{ background: '#3B82F6', fontWeight: 600 }}
           >
             Generate Document
           </Button>

@@ -543,7 +543,7 @@ export const SalarySlipBulkPage: React.FC = () => {
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: '1.5rem', maxWidth: '1440px', margin: '0 auto' }}>
       {/* Studio Header & Workflow Switcher */}
-      <div
+      <div className="fr-hero"
         style={{
           display: 'flex',
           justifyContent: 'space-between',
@@ -585,15 +585,16 @@ export const SalarySlipBulkPage: React.FC = () => {
         </div>
 
         {/* Workflow Navigation Switcher */}
-        <div style={{ display: 'flex', gap: '8px', background: 'rgba(15, 23, 42, 0.6)', padding: '6px', borderRadius: '12px', border: '1px solid rgba(255,255,255,0.1)' }}>
+        <div style={{ display: 'flex', gap: '8px', background: 'var(--bg-input)', padding: '3px', borderRadius: '8px' }}>
           <button
             onClick={() => setActiveView('single')}
             style={{
               padding: '8px 16px',
               borderRadius: '8px',
               border: 'none',
-              background: activeView === 'single' ? '#3B82F6' : 'transparent',
-              color: '#FFF',
+              background: activeView === 'single' ? 'var(--bg-surface)' : 'transparent',
+              color: activeView === 'single' ? 'var(--text-primary)' : 'var(--text-secondary)',
+              boxShadow: activeView === 'single' ? 'var(--shadow-sm)' : 'none',
               fontWeight: 600,
               fontSize: '13px',
               cursor: 'pointer',
@@ -612,8 +613,9 @@ export const SalarySlipBulkPage: React.FC = () => {
               padding: '8px 16px',
               borderRadius: '8px',
               border: 'none',
-              background: activeView === 'upload' ? '#3B82F6' : 'transparent',
-              color: '#FFF',
+              background: activeView === 'upload' ? 'var(--bg-surface)' : 'transparent',
+              color: activeView === 'upload' ? 'var(--text-primary)' : 'var(--text-secondary)',
+              boxShadow: activeView === 'upload' ? 'var(--shadow-sm)' : 'none',
               fontWeight: 600,
               fontSize: '13px',
               cursor: 'pointer',
@@ -632,8 +634,9 @@ export const SalarySlipBulkPage: React.FC = () => {
               padding: '8px 16px',
               borderRadius: '8px',
               border: 'none',
-              background: activeView === 'roster' ? '#3B82F6' : 'transparent',
-              color: '#FFF',
+              background: activeView === 'roster' ? 'var(--bg-surface)' : 'transparent',
+              color: activeView === 'roster' ? 'var(--text-primary)' : 'var(--text-secondary)',
+              boxShadow: activeView === 'roster' ? 'var(--shadow-sm)' : 'none',
               fontWeight: 600,
               fontSize: '13px',
               cursor: 'pointer',
@@ -652,8 +655,9 @@ export const SalarySlipBulkPage: React.FC = () => {
               padding: '8px 16px',
               borderRadius: '8px',
               border: 'none',
-              background: activeView === 'logs' ? '#3B82F6' : 'transparent',
-              color: '#FFF',
+              background: activeView === 'logs' ? 'var(--bg-surface)' : 'transparent',
+              color: activeView === 'logs' ? 'var(--text-primary)' : 'var(--text-secondary)',
+              boxShadow: activeView === 'logs' ? 'var(--shadow-sm)' : 'none',
               fontWeight: 600,
               fontSize: '13px',
               cursor: 'pointer',
