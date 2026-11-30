@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { openPrint } from '../utils/print';
 import { Plus, UserX } from 'lucide-react';
 
 export const FullAndFinalPage: React.FC = () => {
@@ -144,6 +145,13 @@ export const FullAndFinalPage: React.FC = () => {
                     </span>
                   </td>
                   <td style={{ padding: '12px', textAlign: 'center' }}>
+                    <button
+                      type="button"
+                      className="btn btn-ghost btn-sm"
+                      onClick={async () => { const err = await openPrint('full_and_final', s.id); if (err) alert(err); }}
+                    >
+                      Print
+                    </button>
                     {s.settlement_status === 'DRAFT' && (
                       <button
                         onClick={() => handleApprove(s.id)}

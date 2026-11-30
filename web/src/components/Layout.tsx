@@ -243,6 +243,7 @@ export const Layout: React.FC<{ children?: React.ReactNode }> = ({ children }) =
       icon: <Settings size={18} />,
       items: [
         { path: '/settings', label: 'Settings', icon: <Settings size={18} />, roles: [UserRole.ADMIN, UserRole.EMPLOYER, 'SUPER_ADMIN'] },
+        { path: '/settings/print-formats', label: 'Print Formats', icon: <FileText size={18} />, roles: [UserRole.ADMIN, 'SUPER_ADMIN'] },
         ...(role === UserRole.ADMIN || isSuper || user?.email?.toLowerCase() === 'amanupadhyay2030@gmail.com' ? [{ path: '/company-branding', label: 'White-Label Branding', icon: <Palette size={18} />, roles: [UserRole.ADMIN, UserRole.EMPLOYER, UserRole.EMPLOYEE, 'SUPER_ADMIN'] }] : []),
       ],
     },
