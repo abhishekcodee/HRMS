@@ -22,6 +22,8 @@ const EmployeeDetailPage = lazy(() => import('./pages/EmployeeDetailPage'));
 const DepartmentsTeamsPage = lazy(() => import('./pages/DepartmentsTeamsPage'));
 const AttendancePage = lazy(() => import('./pages/AttendancePage'));
 const LeavePage = lazy(() => import('./pages/LeavePage'));
+const LeaveSettingsPage = lazy(() => import('./pages/LeaveSettingsPage'));
+const LeaveClaimsPage = lazy(() => import('./pages/LeaveClaimsPage'));
 const DocumentsPage = lazy(() => import('./pages/DocumentsPage'));
 const ReportsPage = lazy(() => import('./pages/ReportsPage'));
 const SettingsPage = lazy(() => import('./pages/SettingsPage'));
@@ -156,6 +158,8 @@ export function App() {
                       {/* Leave Management */}
                       <Route path="/leave" element={<LeavePage />} />
                       <Route path="/my-leave" element={<LeavePage />} />
+                      <Route path="/leave-settings" element={<ProtectedRoute adminOnly><LeaveSettingsPage /></ProtectedRoute>} />
+                      <Route path="/leave-claims" element={<LeaveClaimsPage />} />
 
                       {/* Calendar & Company Events */}
                       <Route path="/calendar" element={<CalendarPage />} />

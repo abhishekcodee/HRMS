@@ -17,6 +17,7 @@ import {
   ymd,
 } from './payrollCalculator.js';
 import { PayrollSettings, loadPayrollSettings } from './payrollSettings.js';
+import { unpaidLeaveCodes } from '../leave/engine/leaveEngineService.js';
 import { ensurePayrollSchema } from './payrollSchemaSetup.js';
 
 const APPROVED_LEAVE_SQL = `(UPPER(lr.status) = 'APPROVED' OR UPPER(lr.employer_status) = 'APPROVED' OR UPPER(lr.admin_status) = 'APPROVED')
@@ -169,6 +170,8 @@ export async function loadCompanyMonthData(
       }
     }
 
+    // Leave types the company configured as unpaid (Leave Without Pay style) are loss of pay too
+    const unpaidCodes = await unpaidLeaveCodes(companyId);
     const [leaveRows]: any = await pool.query(
       `SELECT lr.user_id, lr.leave_type, lr.start_date, lr.end_date, lr.half_day FROM leave_requests lr
        WHERE lr.user_id IN (${ph}) AND lr.start_date <= ? AND lr.end_date >= ? AND ${APPROVED_LEAVE_SQL}`,
@@ -186,7 +189,7 @@ export async function loadCompanyMonthData(
       const lastDay = Number(to.split('-')[2]);
       for (let d = fd; d <= lastDay; d++) {
         const date = ymd(fy, fm, d);
-        byDate.set(date, { leaveType: normaliseLeaveType(l.leave_type), paid: isPaidLeaveType(l.leave_type), half: !!l.half_day });
+        byDate.set(date, { leaveType: normaliseLeaveType(l.leave_type), paid: isPaidLeaveType(l.leave_type) && !unpaidCodes.has(String(l.leave_type).toUpperCase()), half: !!l.half_day });
       }
     }
   }

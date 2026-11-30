@@ -39,9 +39,13 @@ import {
   getLeaveTransactions,
   getEntitlementRegisterReport,
 } from './leaveAccrualController.js';
+import { leaveEngineRouter } from './engine/leaveEngineRoutes.js';
 
 const router = Router();
 router.use(authenticateToken);
+
+// Configurable leave engine: leave types & rules, allocations, accrual, block dates, comp-off, encashment
+router.use(leaveEngineRouter);
 
 /**
  * Leave data for a specific employee (path :userId or body.userId): employees may only access their own,

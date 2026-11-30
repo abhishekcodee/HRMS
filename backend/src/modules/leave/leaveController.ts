@@ -1,5 +1,16 @@
 import { Response } from 'express';
-import { LEAVE_TYPES, countLeaveDays, normaliseLeaveCode, parseDateOnly } from './leaveDays.js';
+import { normaliseLeaveCode, parseDateOnly } from './leaveDays.js';
+import {
+  blockedDatesFor,
+  countDays,
+  getLeaveType,
+  getTypeBalance,
+  listLeaveTypes,
+  loadEmployee,
+  offDayChecker,
+  todayIso,
+} from './engine/leaveEngineService.js';
+import { validateApplication } from './engine/leaveRules.js';
 import { getTenantId } from '../../middleware/tenantMiddleware.js';
 import { isHr } from '../../security/accessControl.js';
 import { v4 as uuidv4 } from 'uuid';
@@ -88,14 +99,21 @@ export async function applyLeave(req: AuthRequest, res: Response): Promise<void>
       return;
     }
 
-    const normType = normaliseLeaveCode(leaveType);
-    if (!normType) {
+    const [companyRow]: any = await pool.query('SELECT company_id FROM users WHERE id = ?', [userId]);
+    const companyId: string | null = companyRow[0]?.company_id || null;
+    // Exact code / name first (so a custom "EL" type is not mistaken for PL), then the legacy aliases
+    const legacyCode = normaliseLeaveCode(leaveType);
+    const leaveTypeRow =
+      (await getLeaveType(companyId, String(leaveType))) || (legacyCode ? await getLeaveType(companyId, legacyCode) : null);
+    if (!leaveTypeRow || !leaveTypeRow.isActive) {
+      const active = (await listLeaveTypes(companyId, false)).map((t) => t.name);
       res.status(400).json({
         success: false,
-        error: { code: 'INVALID_LEAVE_TYPE', message: `Leave type must be one of: ${Object.values(LEAVE_TYPES).map((t) => t.label).join(', ')}.` },
+        error: { code: 'INVALID_LEAVE_TYPE', message: `Leave type must be one of: ${active.join(', ')}.` },
       });
       return;
     }
+    const normType = leaveTypeRow.code;
 
     if (startDate > endDate) {
       res.status(400).json({ success: false, error: { code: 'VALIDATION_ERROR', message: 'The To date cannot be before the From date.' } });
@@ -107,20 +125,21 @@ export async function applyLeave(req: AuthRequest, res: Response): Promise<void>
       return;
     }
 
-    // Half day: only for a single date. The number of days is always counted by the server (working days only)
+    // Half day: only for a single date. The number of days is always counted by the server.
     const halfDayRaw = String(req.body.halfDay ?? req.body.session ?? '').toUpperCase();
     const halfSession = ['FIRST_HALF', 'SECOND_HALF'].includes(halfDayRaw) ? halfDayRaw : (req.body.halfDay === true || halfDayRaw === 'TRUE' ? 'FIRST_HALF' : null);
     if (halfSession && startDate !== endDate) {
       res.status(400).json({ success: false, error: { code: 'VALIDATION_ERROR', message: 'A half-day leave must start and end on the same date.' } });
       return;
     }
-    const [companyRow]: any = await pool.query('SELECT company_id FROM users WHERE id = ?', [userId]);
-    const dayCount = await countLeaveDays(companyRow[0]?.company_id || null, startDate, endDate, !!halfSession);
+    // Weekly offs and holidays are skipped, unless the leave type uses the sandwich rule
+    const isOff = await offDayChecker(companyId, startDate, endDate);
+    const dayCount = countDays(startDate, endDate, isOff, { includeHolidays: leaveTypeRow.includeHolidays, halfDay: !!halfSession });
     const count = dayCount.days;
     if (count <= 0) {
       res.status(400).json({
         success: false,
-        error: { code: 'NO_WORKING_DAYS', message: `No leave is needed: ${dayCount.skipped.map((d) => `${d.date} is a ${d.reason.toLowerCase()}`).join(', ')}.` },
+        error: { code: 'NO_WORKING_DAYS', message: `No leave is needed: ${dayCount.skipped.join(', ')} ${dayCount.skipped.length === 1 ? 'is a holiday or weekly off' : 'are holidays or weekly offs'}.` },
       });
       return;
     }
@@ -145,20 +164,32 @@ export async function applyLeave(req: AuthRequest, res: Response): Promise<void>
       return;
     }
 
-    // B. Server-side balance check for CL / PL / SL (LWP has no balance)
-    if (LEAVE_TYPES[normType].balance) {
-      const summary = await calculateEmployeeLeaveSummary(userId);
-      const targetBal = normType === 'CL' ? summary.cl : normType === 'PL' ? summary.pl : summary.sl;
-      if (count > targetBal.remaining) {
-        res.status(400).json({
-          success: false,
-          error: {
-            code: 'INSUFFICIENT_BALANCE',
-            message: `Not enough ${LEAVE_TYPES[normType].label} balance: you asked for ${count} day(s) and have ${targetBal.remaining} left. Apply the rest as Leave Without Pay.`,
-          },
-        });
-        return;
+    // B. Leave type rules: balance, half day, max consecutive days, eligibility, notice, block dates
+    let balance = 0;
+    if (!leaveTypeRow.isLwp) {
+      if (leaveTypeRow.isBuiltin) {
+        const summary = await calculateEmployeeLeaveSummary(userId);
+        balance = (normType === 'CL' ? summary.cl : normType === 'PL' ? summary.pl : summary.sl).remaining;
+      } else {
+        balance = (await getTypeBalance(userId, normType))?.remaining ?? 0;
       }
+    }
+    const employeeForRules = await loadEmployee(userId);
+    const blockedDates = employeeForRules ? await blockedDatesFor(employeeForRules, normType, dayCount.counted) : [];
+    const violation = validateApplication(leaveTypeRow, {
+      start: startDate,
+      end: endDate,
+      days: count,
+      halfDay: !!halfSession,
+      today: todayIso(),
+      joiningDate: employeeForRules?.joiningDate || null,
+      balance,
+      blockedDates,
+    });
+    if (violation) {
+      const extra = violation.code === 'INSUFFICIENT_BALANCE' ? ' Apply the rest as Leave Without Pay.' : '';
+      res.status(400).json({ success: false, error: { code: violation.code, message: violation.message + extra } });
+      return;
     }
 
     // Retrieve user, employee profile & manager/admin IDs from MySQL
@@ -253,7 +284,7 @@ export async function applyLeave(req: AuthRequest, res: Response): Promise<void>
         userId: employerId,
         type: 'LEAVE',
         title: 'Leave request to review',
-        message: `${userObj.fullName} applied for ${count} day(s) of ${LEAVE_TYPES[normType].label} (${startDate} to ${endDate}).`,
+        message: `${userObj.fullName} applied for ${count} day(s) of ${leaveTypeRow.name} (${startDate} to ${endDate}).`,
         link: '/leave',
       });
     }
@@ -264,7 +295,7 @@ export async function applyLeave(req: AuthRequest, res: Response): Promise<void>
       employeeName: userObj.fullName,
       employeeEmail: userObj.email,
       departmentName: userObj.departmentName || 'General',
-      leaveType: LEAVE_TYPES[normType].label,
+      leaveType: leaveTypeRow.name,
       startDate,
       endDate,
       daysCount: count,
