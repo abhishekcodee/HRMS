@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:google_fonts/google_fonts.dart';
 import '../../../core/api_config.dart';
+import '../../../core/secure_storage.dart';
 import '../../../providers/auth_provider.dart';
 
 class LoginScreen extends StatefulWidget {
@@ -68,7 +69,7 @@ class _LoginScreenState extends State<LoginScreen> {
               controller: serverUrlController,
               decoration: const InputDecoration(
                 labelText: 'Server Base URL',
-                hintText: 'http://192.168.1.44:8080/api/v1',
+                hintText: SecureStorage.defaultServerUrl,
                 prefixIcon: Icon(Icons.dns_rounded),
               ),
             ),
@@ -79,8 +80,12 @@ class _LoginScreenState extends State<LoginScreen> {
               spacing: 8,
               children: [
                 ActionChip(
-                  label: const Text('Wi-Fi PC (192.168.1.44)'),
-                  onPressed: () => serverUrlController.text = 'http://192.168.1.44:8080/api/v1',
+                  label: const Text('Live server (works anywhere)'),
+                  onPressed: () => serverUrlController.text = SecureStorage.defaultServerUrl,
+                ),
+                ActionChip(
+                  label: const Text('Office PC (same Wi-Fi only)'),
+                  onPressed: () => serverUrlController.text = SecureStorage.legacyLanServerUrl,
                 ),
                 ActionChip(
                   label: const Text('Emulator (10.0.2.2)'),

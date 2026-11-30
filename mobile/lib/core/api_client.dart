@@ -1,3 +1,5 @@
+import 'dart:io';
+import 'dart:async';
 import 'dart:convert';
 import 'package:http/http.dart' as http;
 import 'api_config.dart';
@@ -26,20 +28,31 @@ class ApiClient {
 
   static Future<dynamic> get(String url) async {
     final headers = await _getHeaders();
-    final response = await http.get(Uri.parse(url), headers: headers).timeout(ApiConfig.timeoutDuration);
+    final response = await _send(() => http.get(Uri.parse(url), headers: headers));
     return _processResponse(response);
   }
 
   static Future<dynamic> post(String url, {Map<String, dynamic>? body}) async {
     final headers = await _getHeaders();
-    final response = await http
-        .post(
+    final response = await _send(() => http.post(
           Uri.parse(url),
           headers: headers,
           body: body != null ? jsonEncode(body) : null,
-        )
-        .timeout(ApiConfig.timeoutDuration);
+        ));
     return _processResponse(response);
+  }
+
+  /// Runs a request and turns network failures into messages a user can act on.
+  static Future<http.Response> _send(Future<http.Response> Function() request) async {
+    try {
+      return await request().timeout(ApiConfig.timeoutDuration);
+    } on TimeoutException {
+      throw Exception('The server is taking too long to answer. It may be starting up: please try again in a minute.');
+    } on SocketException {
+      throw Exception('No internet connection. Check your mobile data or Wi-Fi and try again.');
+    } on http.ClientException {
+      throw Exception('Could not reach the server. Check your internet connection and try again.');
+    }
   }
 
   static dynamic _processResponse(http.Response response) {
