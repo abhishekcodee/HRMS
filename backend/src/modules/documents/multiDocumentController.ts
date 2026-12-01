@@ -140,7 +140,8 @@ export async function generateHRDocument(req: AuthRequest, res: Response): Promi
       return;
     }
 
-    if (!employee_code || !employee_code.trim()) {
+    // appointment and offer letters may be for a candidate who has no employee ID yet
+    if ((!employee_code || !String(employee_code).trim()) && !['APPOINTMENT_LETTER', 'OFFER_LETTER'].includes(document_type)) {
       res.status(400).json({
         success: false,
         error: { code: 'VALIDATION_ERROR', message: 'Employee ID is required.' },
@@ -206,11 +207,19 @@ export async function generateHRDocument(req: AuthRequest, res: Response): Promi
       }
 
       // 3. Lookup existing version number for this employee & document type
-      const [verRows]: any = await conn.query(
-        `SELECT COUNT(*) as verCount FROM generated_hr_documents 
-         WHERE company_id <=> ? AND document_type = ? AND (employee_code = ? OR user_id = ?)`,
-        [companyId, document_type, employee_code, employeeUserId || employee_code]
-      );
+      const code = String(employee_code || '').trim();
+      // employees are matched by code / user; a candidate without a code by name
+      const [verRows]: any = code || employeeUserId
+        ? await conn.query(
+            `SELECT COUNT(*) as verCount FROM generated_hr_documents
+             WHERE company_id <=> ? AND document_type = ? AND ((employee_code = ? AND employee_code <> '') OR user_id = ?)`,
+            [companyId, document_type, code, employeeUserId || code]
+          )
+        : await conn.query(
+            `SELECT COUNT(*) as verCount FROM generated_hr_documents
+             WHERE company_id <=> ? AND document_type = ? AND employee_code = '' AND user_id IS NULL AND employee_name = ?`,
+            [companyId, document_type, employee_name]
+          );
       const versionNumber = (verRows[0]?.verCount || 0) + 1;
 
       // 4. Generate Sanitized PDF Filename
@@ -228,7 +237,7 @@ export async function generateHRDocument(req: AuthRequest, res: Response): Promi
         default: typePrefix = sanitizeFilename(document_type); break;
       }
 
-      const fileName = `${typePrefix}_${cleanEmpName}_${cleanEmpCode}_v${versionNumber}.pdf`;
+      const fileName = `${[typePrefix, cleanEmpName, cleanEmpCode].filter(Boolean).join('_')}_v${versionNumber}.pdf`;
       // stored in the database so it survives redeploys; null when no PDF was sent (record only)
       const relativePdfPath = pdf
         ? await saveDbFile({ companyId, ownerUserId: employeeUserId, fileName, data: pdf, createdBy: actorUserId })
@@ -272,7 +281,7 @@ export async function generateHRDocument(req: AuthRequest, res: Response): Promi
           employeeUserId,
           salutation,
           employee_name,
-          employee_code,
+          code,
           designation,
           department,
           document_date,
@@ -304,7 +313,7 @@ export async function generateHRDocument(req: AuthRequest, res: Response): Promi
             id,
             employeeUserId,
             employee_name,
-            employee_code,
+            code,
             designation,
             joining_date || document_date,
             document_date,

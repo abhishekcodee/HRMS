@@ -327,7 +327,7 @@ export const MultiDocumentGeneratorStudio: React.FC = () => {
   const [companyLogoText, setCompanyLogoText] = useState('');
   const [relievingDate, setRelievingDate] = useState('31/08/2026');
   const [resignationDate, setResignationDate] = useState('01/08/2026');
-  const [acceptanceDate, setAcceptanceDate] = useState('31/08/2026');
+  const [acceptanceDate, setAcceptanceDate] = useState('');
   const [experiencePeriod, setExperiencePeriod] = useState('3 Years');
   const [reasonForLeaving, setReasonForLeaving] = useState('Personal reasons / Career advancement');
   const [conductRating, setConductRating] = useState('Good and Satisfactory');
@@ -398,6 +398,7 @@ export const MultiDocumentGeneratorStudio: React.FC = () => {
   const [generating, setGenerating] = useState(false);
   const [pdfRendering, setPdfRendering] = useState(false);
   const [savedTemplates, setSavedTemplates] = useState<any[]>([]);
+  const [offerTerms, setOfferTerms] = useState<{ title: string; text: string }[]>([]);
   const [activeTemplateId, setActiveTemplateId] = useState('');
   const pdfRootRef = useRef<HTMLDivElement>(null);
   const [validationError, setValidationError] = useState<string | null>(null);
@@ -684,10 +685,24 @@ export const MultiDocumentGeneratorStudio: React.FC = () => {
     setValidationError(null);
     try {
       const ctx = await loadEmployeeContext(empId);
+      setOfferTerms([]);
+      applyContext(ctx);
+      setSuccessMsg(
+        `Filled from ${ctx.employee.name}'s records. Salary: ${ctx.salary.monthlyGross > 0 ? `₹${Math.round(ctx.salary.monthlyGross).toLocaleString('en-IN')} a month (${ctx.salary.source.toLowerCase()})` : 'not on record'}.`
+      );
+    } catch (err: any) {
+      setValidationError(err.message);
+    }
+  };
+
+  /** Puts employee / offer context into the form fields. */
+  const applyContext = (ctx: any) => {
+    {
       const e = ctx.employee;
       setEmployeeName(e.name);
+      setAcceptanceDate('');
       setEmployeeCode(e.code);
-      if (e.salutation) setSalutation(e.salutation);
+      setSalutation(e.salutation || '');
       setDesignation(e.designation);
       setDepartment(e.department);
       setEmployeeAddress(e.address);
@@ -712,13 +727,35 @@ export const MultiDocumentGeneratorStudio: React.FC = () => {
       if (ctx.company?.address) setCompanyAddress(ctx.company.address);
       if (!hrName && ctx.signatory?.name) setHrName(ctx.signatory.name);
       if (ctx.salary.monthlyGross > 0) applySalary(ctx.salary);
-      setSuccessMsg(
-        `Filled from ${e.name}'s records. Salary: ${ctx.salary.monthlyGross > 0 ? `₹${Math.round(ctx.salary.monthlyGross).toLocaleString('en-IN')} a month (${ctx.salary.source.toLowerCase()})` : 'not on record'}.`
-      );
-    } catch (err: any) {
-      setValidationError(err.message);
     }
   };
+
+  /** Appointment letter from an accepted job offer (?offer=<id>), as in Frappe HRMS. */
+  const skipDefaultTemplate = useRef(new URLSearchParams(window.location.search).has('offer'));
+  useEffect(() => {
+    const offerId = new URLSearchParams(window.location.search).get('offer');
+    if (!offerId) return;
+    (async () => {
+      try {
+        const res = await fetch(`/api/v1/document-management/generator/offer/${encodeURIComponent(offerId)}`, { headers: getAuthHeaders() });
+        const json = await res.json();
+        if (!json.success) throw new Error(json.error?.message || 'Could not load the job offer.');
+        const ctx = json.data;
+        skipDefaultTemplate.current = true;
+        setSelectedDocType('APPOINTMENT_LETTER');
+        setInputMode('autofill');
+        setSelectedEmployeeId(ctx.offer.employeeId || '');
+        applyContext(ctx);
+        setOfferTerms(ctx.offer.clauses);
+        setSuccessMsg(
+          `Appointment letter for ${ctx.offer.candidateName} filled from the accepted job offer (CTC ₹${Math.round(ctx.salary.annualCtc).toLocaleString('en-IN')} a year${ctx.offer.clauses.length ? `, ${ctx.offer.clauses.length} offer terms added to the letter` : ''}).`
+        );
+      } catch (err: any) {
+        setValidationError(err.message);
+      }
+    })();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const handleUseExistingSalary = async () => {
     if (!selectedEmployeeId) {
@@ -740,7 +777,8 @@ export const MultiDocumentGeneratorStudio: React.FC = () => {
 
   const validateForm = () => {
     if (!employeeName.trim()) return 'Employee Name is required.';
-    if (!employeeCode.trim()) return 'Employee ID is required.';
+    // a candidate (appointment / offer letter) has no employee ID yet
+    if (!employeeCode.trim() && !['APPOINTMENT_LETTER', 'OFFER_LETTER'].includes(selectedDocType)) return 'Employee ID is required.';
 
     if (selectedDocType === 'APPOINTMENT_LETTER' && !joiningDate.trim()) {
       return 'Date of Joining is required for Appointment Letter.';
@@ -1057,7 +1095,7 @@ export const MultiDocumentGeneratorStudio: React.FC = () => {
       setSavedTemplates(json.data);
       setActiveTemplateId('');
       const def = json.data.find((t: any) => t.isDefault);
-      if (applyDefault && def) {
+      if (applyDefault && def && !skipDefaultTemplate.current) {
         applyTemplate(def);
         setSuccessMsg(`Using your default template "${def.name}".`);
       }
@@ -1267,6 +1305,7 @@ export const MultiDocumentGeneratorStudio: React.FC = () => {
       reasonForLeaving: interpolateTemplateString(reasonForLeaving || '', variableMap),
       purposeText: interpolateTemplateString(purposeText || '', variableMap),
       letterDate: documentDate,
+      offerTerms,
     };
   };
 

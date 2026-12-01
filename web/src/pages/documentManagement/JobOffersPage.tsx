@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
-import { Copy, Pencil, Plus, Printer, Send, Trash2, UserPlus, X } from 'lucide-react';
+import { Copy, FileSignature, Pencil, Plus, Printer, Send, Trash2, UserPlus, X } from 'lucide-react';
+import { useNavigate } from 'react-router-dom';
 import { Badge, Button, Input, Modal, Select, Table, TableContainer, Tabs, Tbody, Td, Th, Thead, Tr, useToast } from '../../components/ui';
 import { AddEditEmployeeModal } from '../../components/AddEditEmployeeModal';
 import { createEmployeeInDb } from '../../services/employeeApi';
@@ -37,6 +38,7 @@ const linkFor = (token: string) => `${window.location.origin}/offer/${token}`;
 /** Frappe-style job offers: offer letter with terms, candidate accepts or declines online, accepted offers become employees. */
 export const JobOffersPage: React.FC = () => {
   const { showToast } = useToast();
+  const navigate = useNavigate();
   const [tab, setTab] = useState('offers');
   const [offers, setOffers] = useState<Offer[]>([]);
   const [templates, setTemplates] = useState<TermTemplate[]>([]);
@@ -148,6 +150,11 @@ export const JobOffersPage: React.FC = () => {
                         {o.status === 'DRAFT' && <Button size="sm" variant="secondary" icon={<Send size={14} />} onClick={() => send(o)}>Send</Button>}
                         {o.status === 'SENT' && o.responseToken && <Button size="sm" variant="ghost" icon={<Copy size={14} />} onClick={() => copy(linkFor(o.responseToken!))}>Link</Button>}
                         {o.status === 'ACCEPTED' && <Button size="sm" variant="secondary" icon={<UserPlus size={14} />} onClick={() => startConversion(o)}>Create employee</Button>}
+                        {(o.status === 'ACCEPTED' || o.status === 'JOINED') && (
+                          <Button size="sm" variant="ghost" icon={<FileSignature size={14} />} onClick={() => navigate(`/document-management/generate?offer=${o.id}`)}>
+                            Appointment letter
+                          </Button>
+                        )}
                         {['DRAFT', 'SENT'].includes(o.status) && <Button size="sm" variant="ghost" icon={<X size={14} />} onClick={async () => done(await api(`/${o.id}/withdraw`, 'POST'), 'Offer withdrawn.')}>Withdraw</Button>}
                       </div>
                     </Td>

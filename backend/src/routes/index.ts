@@ -15,7 +15,7 @@ import { documentsModule } from '../modules/documents/index.js';
 import { employeeDocumentsRouter } from '../modules/documents/employeeDocuments.js';
 import { getRegisterEntry, listRegister } from '../modules/documentManagement/documentRegister.js';
 import { deleteGeneratorTemplate, listGeneratorTemplates, saveGeneratorTemplate } from '../modules/documents/generatorTemplates.js';
-import { getGeneratedPdf, getGeneratorCompany, getGeneratorContext, listGeneratorEmployees } from '../modules/documents/generatorContext.js';
+import { getGeneratedPdf, getGeneratorCompany, getGeneratorContext, getOfferContext, listGeneratorEmployees } from '../modules/documents/generatorContext.js';
 import { notificationsModule } from '../modules/notifications/index.js';
 import { reportsModule } from '../modules/reports/index.js';
 import { auditModule } from '../modules/audit/index.js';
@@ -171,6 +171,7 @@ v1Router.get('/document-management/generator/templates', authenticateToken, tena
 v1Router.post('/document-management/generator/templates', authenticateToken, tenantMiddleware, requireHr, wrapAsync(saveGeneratorTemplate));
 v1Router.put('/document-management/generator/templates/:id', authenticateToken, tenantMiddleware, requireHr, wrapAsync(saveGeneratorTemplate));
 v1Router.delete('/document-management/generator/templates/:id', authenticateToken, tenantMiddleware, requireHr, wrapAsync(deleteGeneratorTemplate));
+v1Router.get('/document-management/generator/offer/:offerId', authenticateToken, tenantMiddleware, requireHr, wrapAsync(getOfferContext));
 v1Router.get('/document-management/register', authenticateToken, tenantMiddleware, requireHr, wrapAsync(listRegister));
 v1Router.get('/document-management/register/:source/:id', authenticateToken, tenantMiddleware, requireHr, wrapAsync(getRegisterEntry));
 v1Router.get('/document-management/generator/:id/pdf', authenticateToken, tenantMiddleware, wrapAsync(getGeneratedPdf));

@@ -36,6 +36,8 @@ export interface AppointmentLetterData {
   joiningDate?: string;
   employeeCode?: string;
   acceptanceDate?: string;
+  /** Terms from the accepted job offer, printed after the standard clauses */
+  offerTerms?: { title: string; text: string }[];
   workLocation?: string;
   reportingManager?: string;
   reportingTime?: string;
@@ -100,6 +102,7 @@ export const AppointmentLetterPreview: React.FC<AppointmentLetterPreviewProps> =
     joiningDate = '',
     employeeCode = '',
     acceptanceDate = '',
+    offerTerms = [],
     probationPeriod = '',
 
     hrName = '',
@@ -415,6 +418,15 @@ export const AppointmentLetterPreview: React.FC<AppointmentLetterPreviewProps> =
                     No authority is vested upon you to make any financial commitment and enter into agreements/contracts/understandings of any nature with any second party and third party without seeking the prior permission/approval of the management. Any violation to exceed your specified authority as mentioned will be seriously viewed and disciplinary/appropriate legal action will be taken.
                   </p>
                 </div>
+
+                {offerTerms.filter((t) => t.title || t.text).map((t, i) => (
+                  <div key={i}>
+                    <h3 style={{ fontSize: '11.5pt', fontWeight: 600, color: '#1E293B', margin: '0 0 4px 0' }}>
+                      {10 + i}. {t.title}
+                    </h3>
+                    <p style={{ margin: 0 }}>{t.text}</p>
+                  </div>
+                ))}
               </div>
 
               {/* Acceptance prompt */}

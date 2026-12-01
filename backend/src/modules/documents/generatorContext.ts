@@ -249,3 +249,53 @@ export async function getGeneratorCompany(req: AuthRequest, res: Response): Prom
     },
   });
 }
+
+/**
+ * GET /document-management/generator/offer/:offerId (HR) — an Appointment Letter from an accepted
+ * Job Offer (as in Frappe HRMS): the candidate, position, joining date and CTC from the offer,
+ * the offer terms as clauses, and the employee record when the candidate has already joined.
+ */
+export async function getOfferContext(req: AuthRequest, res: Response): Promise<void> {
+  const companyId = getTenantId(req as any);
+  const [o] = await q('SELECT * FROM job_offers WHERE id = ? AND company_id <=> ?', [req.params.offerId, companyId]);
+  if (!o) {
+    res.status(404).json({ success: false, error: { code: 'NOT_FOUND', message: 'Job offer not found.' } });
+    return;
+  }
+  if (!['ACCEPTED', 'JOINED'].includes(o.status)) {
+    res.status(409).json({ success: false, error: { code: 'OFFER_NOT_ACCEPTED', message: 'An appointment letter can be made once the candidate has accepted the offer.' } });
+    return;
+  }
+  const ctc = Number(o.annual_ctc) || 0;
+  const joined = o.employee_code ? await employeeInCompany(companyId, o.employee_code) : null;
+  const person = joined || {
+    id: null, code: '', name: o.candidate_name, email: o.candidate_email, phone: o.candidate_phone,
+    designation: o.designation, department: o.department, branch: o.location, joiningDate: o.joining_date, salary: ctc / 12,
+  };
+  const ctx: any = await generatorContext(companyId, person, req.user!.id);
+  // the offer is the source of the terms of appointment
+  ctx.employee.designation = o.designation || ctx.employee.designation;
+  ctx.employee.department = o.department || ctx.employee.department;
+  ctx.employee.joiningDate = ymd(o.joining_date) || ctx.employee.joiningDate;
+  if (o.location) ctx.work.placeOfPosting = o.location;
+  if (ctc > 0 && ctx.salary.source !== 'Salary structure') {
+    const breakup = await salaryBreakup(companyId, null, ctc / 12);
+    const pick = (n: string) => breakup.find((b) => b.component === n)?.monthly || 0;
+    ctx.salary = {
+      source: 'Job offer', monthlyGross: ctc / 12, annualCtc: ctc, breakup,
+      basic: pick('Basic'), hra: pick('House Rent Allowance'), conveyance: pick('Conveyance'), special: pick('Special Allowance'), other: pick('Medical Allowance'),
+    };
+  }
+  if (o.signatory) ctx.signatory = { ...ctx.signatory, name: o.signatory };
+  let terms: any[] = [];
+  try {
+    terms = JSON.parse(o.terms_json || '[]');
+  } catch {
+    terms = [];
+  }
+  ctx.offer = {
+    id: o.id, status: o.status, candidateName: o.candidate_name, employeeId: joined?.id || null,
+    clauses: terms.filter((t) => t && (t.title || t.description)).map((t) => ({ title: String(t.title || ''), text: String(t.description || ''), enabled: true })),
+  };
+  res.json({ success: true, data: ctx });
+}
