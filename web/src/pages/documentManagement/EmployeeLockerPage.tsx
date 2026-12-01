@@ -1,21 +1,7 @@
 import React, { useState, useEffect } from 'react';
-import {
-  Card,
-  CardHeader,
-  CardTitle,
-  CardBody,
-  TableContainer,
-  Table,
-  Thead,
-  Tbody,
-  Tr,
-  Th,
-  Td,
-  Badge,
-  Button,
-} from '../../components/ui';
-import { Download, ShieldCheck, Award } from 'lucide-react';
-import { useAuth } from '../../context/AuthContext';
+import { Badge, Button } from '../../components/ui';
+import { Download } from 'lucide-react';
+import { DocumentsChecklist } from '../../components/documents/DocumentsChecklist';
 
 function getAuthHeaders() {
   const token = localStorage.getItem('hrms_token') || localStorage.getItem('token');
@@ -26,7 +12,6 @@ function getAuthHeaders() {
 }
 
 export const EmployeeLockerPage: React.FC = () => {
-  const { user } = useAuth();
   const [documents, setDocuments] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [selectedCategory, setSelectedCategory] = useState('ALL');
@@ -82,111 +67,57 @@ export const EmployeeLockerPage: React.FC = () => {
     : documents.filter((d) => d.categoryName === selectedCategory);
 
   return (
-    <div style={{ padding: '24px', maxWidth: '1200px', margin: '0 auto' }}>
-      {/* Banner */}
-      <div className="fr-hero"
-        style={{
-          background: 'linear-gradient(135deg, #1E1B4B 0%, #312E81 100%)',
-          borderRadius: '16px',
-          padding: '24px',
-          color: '#FFFFFF',
-          marginBottom: '24px',
-          display: 'flex',
-          justifyContent: 'space-between',
-          alignItems: 'center',
-          boxShadow: '0 10px 25px -5px rgba(30, 27, 75, 0.25)',
-        }}
-      >
+    <div className="dc-page">
+      <div className="page-header">
         <div>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-            <Award style={{ width: '28px', height: '28px', color: '#A5B4FC' }} />
-            <h1 style={{ fontSize: '22px', fontWeight: 700, margin: 0 }}>My Official HR Document Locker</h1>
+          <h1 className="page-title">My Documents</h1>
+          <p className="page-subtitle">Documents HR needs from you, and the letters HR has issued to you.</p>
+        </div>
+      </div>
+
+      <div className="dc-card">
+        <div className="dc-card__head"><h3>Documents I give HR</h3></div>
+        <div className="dc-card__body"><DocumentsChecklist /></div>
+      </div>
+
+      <div className="dc-card">
+        <div className="dc-card__head">
+          <h3>Letters from HR</h3>
+          <select className="dc-input" value={selectedCategory} onChange={(e) => setSelectedCategory(e.target.value)} aria-label="Category">
+            {categories.map((cat) => (
+              <option key={cat} value={cat}>{cat === 'ALL' ? 'All categories' : cat}</option>
+            ))}
+          </select>
+        </div>
+        {downloadError && (
+          <div role="alert" style={{ margin: '12px 14px 0', padding: '10px 14px', borderRadius: '8px', background: 'var(--error-bg)', color: 'var(--error-text)', fontSize: '13px' }}>
+            {downloadError}
           </div>
-          <p style={{ margin: '6px 0 0 38px', color: '#C7D2FE', fontSize: '14px' }}>
-            Secure employee self-service repository for official letters, contracts, certificates, and salary records.
-          </p>
-        </div>
-
-        <div style={{ background: 'var(--bg-surface-hover)', padding: '6px 12px', borderRadius: '8px', fontSize: '13px', display: 'flex', alignItems: 'center', gap: '8px' }}>
-          <ShieldCheck style={{ width: '18px', height: '18px', color: '#818CF8' }} />
-          Cryptographically Signed & Sealed
+        )}
+        <div className="dc-scroll">
+          <table className="dc-list">
+            <thead>
+              <tr><th>Document</th><th>Category</th><th>Reference</th><th>Issued</th><th /></tr>
+            </thead>
+            <tbody>
+              {filteredDocs.map((doc) => (
+                <tr key={doc.id}>
+                  <td style={{ fontWeight: 500 }}>{doc.title}</td>
+                  <td><Badge variant="neutral">{doc.categoryName}</Badge></td>
+                  <td><code style={{ fontSize: '11px' }}>{doc.referenceNumber}</code></td>
+                  <td>{doc.createdAt ? new Date(doc.createdAt).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }) : '–'}</td>
+                  <td className="dc-num">
+                    <Button variant="secondary" size="sm" onClick={() => openDocument(doc)} icon={<Download size={14} />}>
+                      View / Print
+                    </Button>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          {loading ? <div className="dc-empty">Loading…</div> : !filteredDocs.length && <div className="dc-empty">No letters in this category yet.</div>}
         </div>
       </div>
-
-      {/* Category Pills */}
-      <div style={{ display: 'flex', gap: '8px', marginBottom: '20px', overflowX: 'auto', paddingBottom: '4px' }}>
-        {categories.map((cat) => (
-          <button
-            key={cat}
-            onClick={() => setSelectedCategory(cat)}
-            style={{
-              padding: '8px 16px',
-              borderRadius: '20px',
-              border: selectedCategory === cat ? '1px solid transparent' : '1px solid var(--border-color)',
-              background: selectedCategory === cat ? '#4F46E5' : 'var(--bg-surface)',
-              color: selectedCategory === cat ? '#FFFFFF' : 'var(--text-secondary)',
-              fontWeight: 600,
-              fontSize: '13px',
-              cursor: 'pointer',
-              whiteSpace: 'nowrap',
-              transition: 'all 0.15s ease',
-            }}
-          >
-            {cat}
-          </button>
-        ))}
-      </div>
-
-      {/* Documents Card */}
-      <Card>
-        <CardHeader><CardTitle style={{ fontSize: '16px' }}>Authorized Employee Records</CardTitle></CardHeader>
-        <CardBody style={{ padding: 0 }}>
-          {downloadError && (
-            <div role="alert" style={{ margin: '0 0 12px', padding: '10px 14px', borderRadius: '8px', background: 'rgba(239, 68, 68, 0.12)', color: 'var(--error-text)', fontSize: '14px' }}>
-              {downloadError}
-            </div>
-          )}
-          <TableContainer>
-            <Table>
-              <Thead>
-                <Tr>
-                  <Th>Document Title</Th>
-                  <Th>Category</Th>
-                  <Th>Reference Code</Th>
-                  <Th>Issued Date</Th>
-                  <Th style={{ textAlign: 'right' }}>Action</Th>
-                </Tr>
-              </Thead>
-              <Tbody>
-                {loading ? (
-                  <Tr><Td colSpan={5} style={{ textAlign: 'center', padding: '24px' }}>Loading your document locker...</Td></Tr>
-                ) : filteredDocs.length === 0 ? (
-                  <Tr><Td colSpan={5} style={{ textAlign: 'center', padding: '32px', color: 'var(--text-muted)' }}>No documents available in this category.</Td></Tr>
-                ) : (
-                  filteredDocs.map((doc) => (
-                    <Tr key={doc.id}>
-                      <Td style={{ fontWeight: 600, color: 'var(--text-primary)' }}>{doc.title}</Td>
-                      <Td><Badge variant="neutral">{doc.categoryName}</Badge></Td>
-                      <Td><code style={{ fontSize: '11px', background: 'var(--bg-surface-hover)', color: 'var(--text-primary)', padding: '2px 6px', borderRadius: '4px' }}>{doc.referenceNumber}</code></Td>
-                      <Td>{doc.createdAt ? new Date(doc.createdAt).toLocaleDateString() : 'Official Record'}</Td>
-                      <Td style={{ textAlign: 'right' }}>
-                        <Button
-                          variant="secondary"
-                          size="sm"
-                          onClick={() => openDocument(doc)}
-                          icon={<Download style={{ width: '14px', height: '14px' }} />}
-                        >
-                          View / Print
-                        </Button>
-                      </Td>
-                    </Tr>
-                  ))
-                )}
-              </Tbody>
-            </Table>
-          </TableContainer>
-        </CardBody>
-      </Card>
     </div>
   );
 };

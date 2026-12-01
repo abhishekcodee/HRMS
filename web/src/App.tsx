@@ -57,6 +57,7 @@ const DocumentTypesManagerPage = lazy(() => import('./pages/documentManagement/D
 const DocumentTemplateBuilderPage = lazy(() => import('./pages/documentManagement/DocumentTemplateBuilderPage'));
 const MultiDocumentGeneratorStudio = lazy(() => import('./pages/documentManagement/MultiDocumentGeneratorStudio'));
 const EmployeeLockerPage = lazy(() => import('./pages/documentManagement/EmployeeLockerPage'));
+const EmployeeDocumentsPage = lazy(() => import('./pages/documentManagement/EmployeeDocumentsPage'));
 const SecurityAuditCenterPage = lazy(() => import('./pages/security/SecurityAuditCenterPage'));
 const SuperAdminDashboardPage = lazy(() => import('./pages/superAdmin/SuperAdminDashboardPage').then(m => ({ default: m.SuperAdminDashboardPage })));
 const CompanyBrandingPage = lazy(() => import('./pages/CompanyBrandingPage').then(m => ({ default: m.CompanyBrandingPage })));
@@ -173,6 +174,7 @@ export function App() {
                       <Route path="/expenses" element={<ExpensesPage />} />
                       <Route path="/onboarding-exit" element={<LifecyclePage />} />
                       <Route path="/settings/print-formats" element={<ProtectedRoute adminOnly><PrintFormatsPage /></ProtectedRoute>} />
+                      <Route path="/document-management/employee-documents" element={<ProtectedRoute hrOnly><EmployeeDocumentsPage /></ProtectedRoute>} />
                       <Route path="/document-management/bulk" element={<ProtectedRoute hrOnly><BulkDocumentsPage /></ProtectedRoute>} />
                       <Route path="/job-offers" element={<ProtectedRoute hrOnly><JobOffersPage /></ProtectedRoute>} />
 

@@ -217,6 +217,7 @@ export const Layout: React.FC<{ children?: React.ReactNode }> = ({ children }) =
       items: [
         { path: '/document-management', label: 'Document Management', icon: <FileText size={18} />, roles: [UserRole.ADMIN, UserRole.EMPLOYER, 'SUPER_ADMIN', UserRole.DEMO, 'demo'] },
         { path: '/document-management/generate', label: 'Document Generator', icon: <FileText size={18} />, roles: [UserRole.ADMIN, UserRole.EMPLOYER, 'SUPER_ADMIN', UserRole.DEMO, 'demo'] },
+        { path: '/document-management/employee-documents', label: 'Employee Documents', icon: <FileText size={18} />, roles: [UserRole.ADMIN, UserRole.EMPLOYER, 'SUPER_ADMIN'] },
         { path: '/document-management/bulk', label: 'Bulk Documents', icon: <FileText size={18} />, roles: [UserRole.ADMIN, UserRole.EMPLOYER, 'SUPER_ADMIN'] },
         { path: '/documents', label: 'Document Uploads', icon: <FileText size={18} />, roles: [UserRole.ADMIN, UserRole.EMPLOYER, 'SUPER_ADMIN'] },
         { path: '/my-documents', label: 'My Documents', icon: <FileText size={18} />, roles: [UserRole.EMPLOYEE] },

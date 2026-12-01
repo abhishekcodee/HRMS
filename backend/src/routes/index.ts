@@ -12,6 +12,7 @@ import { attendanceModule } from '../modules/attendance/index.js';
 import { zktecoModule } from '../modules/zkteco/index.js';
 import { leaveModule } from '../modules/leave/index.js';
 import { documentsModule } from '../modules/documents/index.js';
+import { employeeDocumentsRouter } from '../modules/documents/employeeDocuments.js';
 import { notificationsModule } from '../modules/notifications/index.js';
 import { reportsModule } from '../modules/reports/index.js';
 import { auditModule } from '../modules/audit/index.js';
@@ -213,6 +214,8 @@ v1Router.use('/lifecycle', authenticateToken, tenantMiddleware, demoGuard, lifec
 v1Router.use('/print', authenticateToken, tenantMiddleware, printRouter);
 v1Router.use('/job-offers', authenticateToken, tenantMiddleware, jobOfferRouter);
 v1Router.use('/documents', authenticateToken, tenantMiddleware, documentsModule.router);
+// Employee documents checklist with HR verification (Frappe-style Employee Document)
+v1Router.use('/employee-documents', authenticateToken, tenantMiddleware, employeeDocumentsRouter);
 v1Router.use('/notifications', authenticateToken, tenantMiddleware, notificationsModule.router);
 v1Router.use('/reports', authenticateToken, tenantMiddleware, reportsModule.router);
 v1Router.use('/audit', authenticateToken, tenantMiddleware, auditModule.router);

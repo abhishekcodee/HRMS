@@ -4,6 +4,8 @@ import path from 'path';
 import multer from 'multer';
 import { v4 as uuidv4 } from 'uuid';
 import { pool } from '../../database/index.js';
+import { readDbFile, deleteDbFile } from './fileStore.js';
+import { ensureSchema as ensureEmployeeDocSchema } from './employeeDocuments.js';
 import { authenticateToken, AuthRequest } from '../../middleware/authMiddleware.js';
 import { getTenantId } from '../../middleware/tenantMiddleware.js';
 import { isHr, isSelf } from '../../security/accessControl.js';
@@ -46,6 +48,10 @@ import {
 
 const router = Router();
 router.use(authenticateToken);
+// the checklist columns (document_type_id, status, ...) must exist before the list and delete queries run
+router.use((_req, _res, next) => {
+  ensureEmployeeDocSchema().then(() => next(), next);
+});
 
 /**
  * Company-level document work (companies, statutory settings, numbering, salary components, appointment and
@@ -172,7 +178,7 @@ const removeFileQuietly = (filePath?: string | null) => {
 /** Loads a document with its owner's company, if the caller may access it. */
 async function findAccessibleDocument(req: AuthRequest, id: string) {
   const [rows]: any = await pool.query(
-    `SELECT ed.id, ed.user_id AS userId, ed.title, ed.file_url AS fileUrl, u.company_id AS companyId
+    `SELECT ed.id, ed.user_id AS userId, ed.title, ed.file_url AS fileUrl, ed.document_type_id AS documentTypeId, u.company_id AS companyId
        FROM employee_documents ed JOIN users u ON u.id = ed.user_id
       WHERE ed.id = ?`,
     [id]
@@ -194,17 +200,18 @@ router.get('/', async (req: AuthRequest, res: Response) => {
     let query = `
       SELECT ed.id, ed.title, ed.document_type as category, ed.file_size as fileSize, ed.uploaded_at as uploadedAt,
              ed.user_id as userId, u.full_name as employeeName, u.employee_id as employeeCode,
-             (ed.file_url LIKE 'stored:%') as hasFile
+             (ed.file_url LIKE 'stored:%' OR ed.file_url LIKE 'db:%') as hasFile
       FROM employee_documents ed
       JOIN users u ON u.id = ed.user_id
+      WHERE ed.document_type_id IS NULL
     `;
     const params: any[] = [];
 
     if (!isHr(req)) {
-      query += ` WHERE ed.user_id = ?`;
+      query += ` AND ed.user_id = ?`;
       params.push(req.user?.id);
     } else if (!(req.isSuperAdmin && !req.tenantId)) {
-      query += ` WHERE u.company_id = ?`;
+      query += ` AND u.company_id = ?`;
       params.push(getTenantId(req));
     }
 
@@ -288,6 +295,22 @@ router.get('/:id/download', async (req: AuthRequest, res: Response) => {
       res.status(404).json({ success: false, error: { code: 'NOT_FOUND', message: 'Document not found.' } });
       return;
     }
+    const dbFile = await readDbFile(doc.fileUrl);
+    if (dbFile) {
+      const ext = path.extname(dbFile.fileName).toLowerCase();
+      const safeTitle = String(doc.title).replace(/[^\w .()-]+/g, '_').trim().slice(0, 120) || 'document';
+      const downloadName = safeTitle.toLowerCase().endsWith(ext) ? safeTitle : `${safeTitle}${ext}`;
+      const inline = req.query.inline === '1';
+      res.setHeader('Content-Type', dbFile.mime);
+      res.setHeader('X-Content-Type-Options', 'nosniff');
+      res.setHeader('Cache-Control', 'private, no-store');
+      res.setHeader(
+        'Content-Disposition',
+        `${inline ? 'inline' : 'attachment'}; filename="${downloadName.replace(/"/g, '')}"; filename*=UTF-8''${encodeURIComponent(downloadName)}`
+      );
+      res.end(dbFile.data);
+      return;
+    }
     const filePath = storedFilePath(doc.fileUrl);
     if (!filePath || !fs.existsSync(filePath)) {
       res.status(404).json({
@@ -324,8 +347,14 @@ router.delete('/:id', async (req: AuthRequest, res: Response) => {
       res.status(404).json({ success: false, error: { code: 'NOT_FOUND', message: 'Document not found.' } });
       return;
     }
+    if (doc.documentTypeId) {
+      // checklist documents follow the review rules of /employee-documents/remove
+      res.status(409).json({ success: false, error: { code: 'USE_CHECKLIST', message: 'Remove this document from the documents checklist.' } });
+      return;
+    }
     await pool.query(`DELETE FROM employee_documents WHERE id = ?`, [doc.id]);
     removeFileQuietly(storedFilePath(doc.fileUrl));
+    await deleteDbFile(doc.fileUrl);
     res.json({ success: true, message: 'Document deleted.' });
   } catch (error) {
     res.status(500).json({ success: false, error: { code: 'SERVER_ERROR', message: 'Failed to delete document.' } });
