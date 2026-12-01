@@ -86,3 +86,34 @@ button.dc-stat:hover { border-color: var(--border-color-hover); background: var(
 @media (max-width: 640px) {
   .dc-list th, .dc-list td { padding: 8px; }
 }
+
+/* Document Center shortcuts and detail panel */
+.dc-shortcuts { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 8px; }
+.dc-shortcut {
+  display: flex; gap: 10px; align-items: center; text-align: left; padding: 10px 12px; border-radius: var(--radius-md);
+  border: 1px solid var(--border-color); background: var(--bg-surface); cursor: pointer; font: inherit; color: inherit;
+}
+.dc-shortcut:hover { background: var(--bg-surface-hover); border-color: var(--border-color-hover); }
+.dc-shortcut__icon { width: 30px; height: 30px; border-radius: var(--radius-sm); background: var(--bg-input); display: inline-flex; align-items: center; justify-content: center; color: var(--text-secondary); flex-shrink: 0; }
+.dc-shortcut__label { display: block; font-size: 13px; font-weight: 500; color: var(--text-primary); }
+.dc-shortcut__hint { display: block; font-size: 12px; color: var(--text-muted); }
+
+.dc-detail { display: flex; flex-direction: column; gap: 14px; }
+.dc-detail__head { display: flex; gap: 8px; align-items: center; }
+.dc-detail__actions { display: flex; gap: 8px; flex-wrap: wrap; }
+.dc-fields { display: grid; grid-template-columns: 130px minmax(0, 1fr); gap: 6px 12px; margin: 0; font-size: 13px; }
+.dc-fields dt { color: var(--text-muted); }
+.dc-fields dd { margin: 0; color: var(--text-primary); overflow-wrap: anywhere; }
+.dc-approve { border: 1px solid var(--warning-border); background: var(--warning-bg); border-radius: var(--radius-md); padding: 12px; display: flex; flex-direction: column; gap: 8px; }
+.dc-approve h4, .dc-timeline__title { margin: 0; font-size: 13px; font-weight: 600; }
+.dc-timeline { list-style: none; margin: 0; padding: 0 0 0 14px; border-left: 2px solid var(--border-color); display: flex; flex-direction: column; gap: 12px; }
+.dc-timeline li { position: relative; font-size: 13px; }
+.dc-timeline li::before { content: ''; position: absolute; left: -20px; top: 4px; width: 10px; height: 10px; border-radius: 50%; background: var(--bg-surface); border: 2px solid var(--border-strong); }
+.dc-timeline__label { color: var(--text-primary); }
+.dc-timeline__note { margin-top: 2px; font-size: 12px; color: var(--text-secondary); }
+.page-actions { display: flex; gap: 8px; }
+@media (max-width: 640px) {
+  .dc-shortcuts { grid-template-columns: 1fr 1fr; }
+  .dc-shortcut__hint { display: none; }
+  .dc-fields { grid-template-columns: 110px minmax(0, 1fr); }
+}

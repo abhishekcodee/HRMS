@@ -1,421 +1,251 @@
-import React, { useState, useEffect } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import {
-  Button,
-  Card,
-  CardHeader,
-  CardTitle,
-  CardBody,
-  SearchInput,
-  Select,
-  TableContainer,
-  Table,
-  Thead,
-  Tbody,
-  Tr,
-  Th,
-  Td,
-  Badge,
-  Modal,
-  Input,
-} from '../../components/ui';
-import {
-  FileText,
-  PlusCircle,
-  FolderTree,
-  FileCode,
-  Lock,
-  Download,
-  CheckCircle,
-  XCircle,
-  ShieldCheck,
-  Award,
-  Sparkles,
-} from 'lucide-react';
-import { useAuth } from '../../context/AuthContext';
+import { CheckCircle2, ClipboardCheck, Eye, FilePlus2, FileStack, Files, LayoutTemplate, Printer, Settings2, XCircle } from 'lucide-react';
+import { Button, Drawer, useToast } from '../../components/ui';
+import { safeFetchJson } from '../../utils/safeFetch';
+import { fmtDate } from '../../components/documents/DocumentsChecklist';
 
-function getAuthHeaders() {
+type Status = 'Draft' | 'Pending approval' | 'Issued' | 'Rejected' | 'Cancelled';
+interface Row {
+  id: string; source: 'template' | 'generator'; title: string; typeName: string; status: Status; reference: string | null;
+  employeeName: string | null; employeeCode: string | null; createdAt: string; createdBy: string | null; hasFile: boolean;
+}
+interface Register { rows: Row[]; matched: number; summary: { total: number; thisMonth: number; pending: number; employees: number }; types: string[] }
+interface Entry extends Row { fields: [string, string][]; timeline: { at: string; label: string; by?: string | null; note?: string | null }[]; canApprove: boolean }
+
+const PILL: Record<Status, string> = { Draft: 'is-neutral', 'Pending approval': 'is-warning', Issued: 'is-success', Rejected: 'is-error', Cancelled: 'is-neutral' };
+
+function authHeaders(): Record<string, string> {
   const token = localStorage.getItem('hrms_token') || localStorage.getItem('token');
-  return {
-    'Content-Type': 'application/json',
-    ...(token ? { Authorization: `Bearer ${token}` } : {}),
-  };
+  const tenant = localStorage.getItem('hrms_active_tenant_id');
+  return { ...(token ? { Authorization: `Bearer ${token}` } : {}), ...(tenant ? { 'x-tenant-id': tenant } : {}) };
 }
 
+/** Opens the issued document (PDF or printable page) in a new tab, with the login token. */
+async function openIssued(row: { id: string; source: Row['source'] }, onError: (m: string) => void) {
+  const tab = window.open('', '_blank');
+  try {
+    const url = row.source === 'generator' ? `/api/v1/document-management/generator/${row.id}/pdf?inline=1` : `/api/v1/document-management/${row.id}/download`;
+    const res = await fetch(url, { headers: authHeaders() });
+    if (!res.ok) {
+      const j = await res.json().catch(() => null);
+      throw new Error(j?.error?.message || 'The document could not be opened.');
+    }
+    const blobUrl = URL.createObjectURL(await res.blob());
+    if (tab) tab.location.href = blobUrl;
+    setTimeout(() => URL.revokeObjectURL(blobUrl), 120_000);
+  } catch (err: any) {
+    tab?.close();
+    onError(err.message);
+  }
+}
+
+/**
+ * Document Center (Frappe-style list view): every letter and certificate the company has issued,
+ * from the generator, smart templates and bulk runs, with filters and a detail panel.
+ */
 export const DocumentDashboardPage: React.FC = () => {
   const navigate = useNavigate();
-  const { user } = useAuth();
-  const [documents, setDocuments] = useState<any[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [search, setSearch] = useState('');
-  const [statusFilter, setStatusFilter] = useState('');
-  const [categoryFilter, setCategoryFilter] = useState('');
+  const { showToast } = useToast();
+  const [data, setData] = useState<Register | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [q, setQ] = useState('');
+  const [type, setType] = useState('');
+  const [status, setStatus] = useState('');
+  const [source, setSource] = useState('');
+  const [from, setFrom] = useState('');
+  const [to, setTo] = useState('');
+  const [entry, setEntry] = useState<Entry | null>(null);
+  const [remarks, setRemarks] = useState('');
+  const [busy, setBusy] = useState(false);
 
-  // Modals
-  const [approveModalDoc, setApproveModalDoc] = useState<any | null>(null);
-  const [approvalComments, setApprovalComments] = useState('');
-  const [submittingAction, setSubmittingAction] = useState(false);
-
-  const loadDocuments = async () => {
-    setLoading(true);
-    try {
-      const res = await fetch('/api/v1/documents', { headers: getAuthHeaders() });
-      const json = await res.json();
-      if (json.success && Array.isArray(json.data)) {
-        setDocuments(json.data);
-      }
-    } catch (err) {
-      console.error('Failed to load document dashboard:', err);
-    } finally {
-      setLoading(false);
-    }
-  };
-
+  const load = useCallback(async () => {
+    const params = new URLSearchParams(Object.entries({ q, type, status, source, from, to }).filter(([, v]) => v) as [string, string][]);
+    const r = await safeFetchJson<{ success: boolean; data: Register }>(`/api/v1/document-management/register?${params}`);
+    if (r.ok && r.data?.success) {
+      setData(r.data.data);
+      setError(null);
+    } else setError(r.error || 'Could not load documents.');
+  }, [q, type, status, source, from, to]);
   useEffect(() => {
-    loadDocuments();
-  }, []);
+    const t = setTimeout(load, 200);
+    return () => clearTimeout(t);
+  }, [load]);
 
-  const handleApproveReject = async (docId: string, action: 'APPROVE' | 'REJECT') => {
-    setSubmittingAction(true);
-    try {
-      const res = await fetch(`/api/v1/document-management/${docId}/approve`, {
-        method: 'POST',
-        headers: getAuthHeaders(),
-        body: JSON.stringify({ action, comments: approvalComments }),
-      });
-      const json = await res.json();
-      if (json.success) {
-        setApproveModalDoc(null);
-        setApprovalComments('');
-        loadDocuments();
-      }
-    } catch (err) {
-      console.error('Approval action error:', err);
-    } finally {
-      setSubmittingAction(false);
-    }
+  const openEntry = async (row: Row) => {
+    setRemarks('');
+    const r = await safeFetchJson<{ success: boolean; data: Entry }>(`/api/v1/document-management/register/${row.source}/${row.id}`);
+    if (r.ok && r.data?.success) setEntry(r.data.data);
+    else showToast(r.error || 'Could not open the document.', 'error');
   };
 
-  const handleDownload = (docId: string) => {
-    window.open(`/api/v1/document-management/${docId}/download`, '_blank');
+  const decide = async (action: 'APPROVE' | 'REJECT') => {
+    if (!entry) return;
+    if (action === 'REJECT' && !remarks.trim()) return showToast('Say why it is rejected.', 'error');
+    setBusy(true);
+    const r = await safeFetchJson<any>(`/api/v1/document-management/${entry.id}/approve`, { method: 'POST', body: JSON.stringify({ action, comments: remarks }) });
+    setBusy(false);
+    if (!(r.ok && r.data?.success)) return showToast(r.error || 'Could not save the decision.', 'error');
+    showToast(action === 'APPROVE' ? 'Approved and issued.' : 'Rejected.', 'success');
+    await load();
+    openEntry(entry);
   };
 
-  const filteredDocs = documents.filter((doc) => {
-    const matchesSearch =
-      doc.title?.toLowerCase().includes(search.toLowerCase()) ||
-      doc.employeeName?.toLowerCase().includes(search.toLowerCase()) ||
-      doc.referenceNumber?.toLowerCase().includes(search.toLowerCase());
-    const matchesStatus = !statusFilter || doc.status === statusFilter;
-    const matchesCat = !categoryFilter || doc.category === categoryFilter;
-    return matchesSearch && matchesStatus && matchesCat;
-  });
-
-  const counts = {
-    total: documents.length,
-    submitted: documents.filter((d) => d.status === 'SUBMITTED').length,
-    final: documents.filter((d) => d.status === 'FINAL' || d.status === 'APPROVED').length,
-    draft: documents.filter((d) => d.status === 'DRAFT').length,
-  };
+  const s = data?.summary;
+  const filtered = !!(q || type || status || source || from || to);
 
   return (
-    <div style={{ padding: '24px', maxWidth: '1400px', margin: '0 auto' }}>
-      {/* Header Banner */}
-      <div className="fr-hero"
-        style={{
-          display: 'flex',
-          justifyContent: 'space-between',
-          alignItems: 'center',
-          marginBottom: '24px',
-          padding: '24px',
-          background: 'linear-gradient(135deg, #0F172A 0%, #1E293B 100%)',
-          borderRadius: '16px',
-          color: '#FFFFFF',
-          boxShadow: '0 10px 25px -5px rgba(15, 23, 42, 0.25)',
-        }}
-      >
+    <div className="dc-page">
+      <div className="page-header">
         <div>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-            <div
-              style={{
-                width: '42px',
-                height: '42px',
-                borderRadius: '10px',
-                background: 'rgba(59, 130, 246, 0.2)',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                border: '1px solid rgba(59, 130, 246, 0.4)',
-              }}
-            >
-              <ShieldCheck style={{ width: '24px', height: '24px', color: '#60A5FA' }} />
-            </div>
-            <h1 style={{ fontSize: '24px', fontWeight: 700, margin: 0, letterSpacing: '-0.02em' }}>
-              Enterprise Document Management & Security
-            </h1>
-          </div>
-          <p style={{ margin: '6px 0 0 52px', color: '#94A3B8', fontSize: '14px' }}>
-            Centralized corporate document lifecycle, dynamic templates, multi-tier approvals, & tamper-proof cryptographic signatures.
-          </p>
+          <h1 className="page-title">Document Center</h1>
+          <p className="page-subtitle">Letters and certificates issued to employees, and the documents employees give HR.</p>
         </div>
-
-        <div style={{ display: 'flex', gap: '12px' }}>
-          <Button
-            variant="secondary"
-            onClick={() => navigate('/document-management/types')}
-            icon={<FolderTree style={{ width: '16px', height: '16px' }} />}
-          >
-            Types & Categories
-          </Button>
-          <Button
-            variant="secondary"
-            onClick={() => navigate('/document-management/templates')}
-            icon={<FileCode style={{ width: '16px', height: '16px' }} />}
-          >
-            Template Builder
-          </Button>
-          <Button
-            variant="primary"
-            onClick={() => navigate('/document-management/generate')}
-            icon={<PlusCircle style={{ width: '16px', height: '16px' }} />}
-          >
-            Generate Document
-          </Button>
+        <div className="page-actions">
+          <Button variant="primary" icon={<FilePlus2 size={15} />} onClick={() => navigate('/document-management/generate')}>New document</Button>
         </div>
       </div>
 
-      {/* Metric Cards */}
-      <div
-        style={{
-          display: 'grid',
-          gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))',
-          gap: '16px',
-          marginBottom: '24px',
-        }}
-      >
-        <Card style={{ borderLeft: '4px solid #3B82F6' }}>
-          <CardBody style={{ padding: '16px 20px' }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-              <div>
-                <p style={{ margin: 0, fontSize: '13px', color: '#64748B', fontWeight: 500 }}>Total Documents</p>
-                <h3 style={{ margin: '4px 0 0 0', fontSize: '24px', fontWeight: 700, color: '#0F172A' }}>{counts.total}</h3>
-              </div>
-              <div style={{ width: '40px', height: '40px', borderRadius: '8px', background: '#EFF6FF', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                <FileText style={{ width: '20px', height: '20px', color: '#3B82F6' }} />
-              </div>
-            </div>
-          </CardBody>
-        </Card>
-
-        <Card style={{ borderLeft: '4px solid #F59E0B' }}>
-          <CardBody style={{ padding: '16px 20px' }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-              <div>
-                <p style={{ margin: 0, fontSize: '13px', color: '#64748B', fontWeight: 500 }}>Pending Approval</p>
-                <h3 style={{ margin: '4px 0 0 0', fontSize: '24px', fontWeight: 700, color: '#D97706' }}>{counts.submitted}</h3>
-              </div>
-              <div style={{ width: '40px', height: '40px', borderRadius: '8px', background: '#FEF3C7', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                <Sparkles style={{ width: '20px', height: '20px', color: '#D97706' }} />
-              </div>
-            </div>
-          </CardBody>
-        </Card>
-
-        <Card style={{ borderLeft: '4px solid #10B981' }}>
-          <CardBody style={{ padding: '16px 20px' }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-              <div>
-                <p style={{ margin: 0, fontSize: '13px', color: '#64748B', fontWeight: 500 }}>Final & Sealed</p>
-                <h3 style={{ margin: '4px 0 0 0', fontSize: '24px', fontWeight: 700, color: '#059669' }}>{counts.final}</h3>
-              </div>
-              <div style={{ width: '40px', height: '40px', borderRadius: '8px', background: '#D1FAE5', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                <Lock style={{ width: '20px', height: '20px', color: '#059669' }} />
-              </div>
-            </div>
-          </CardBody>
-        </Card>
-
-        <Card style={{ borderLeft: '4px solid #6366F1' }}>
-          <CardBody style={{ padding: '16px 20px' }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-              <div>
-                <p style={{ margin: 0, fontSize: '13px', color: '#64748B', fontWeight: 500 }}>My Locker Access</p>
-                <Button
-                  variant="secondary"
-                  size="sm"
-                  onClick={() => navigate('/my-documents')}
-                  style={{ marginTop: '6px', fontSize: '12px' }}
-                >
-                  Open Locker
-                </Button>
-              </div>
-              <div style={{ width: '40px', height: '40px', borderRadius: '8px', background: '#EEF2FF', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                <Award style={{ width: '20px', height: '20px', color: '#6366F1' }} />
-              </div>
-            </div>
-          </CardBody>
-        </Card>
-      </div>
-
-      {/* Main Content Card */}
-      <Card>
-        <CardHeader style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '16px 20px' }}>
-          <CardTitle style={{ fontSize: '16px', fontWeight: 600 }}>Corporate Document Vault</CardTitle>
-          <div style={{ display: 'flex', gap: '12px', width: '60%', justifyContent: 'flex-end' }}>
-            <SearchInput
-              placeholder="Search by Title, Employee, or Ref Number..."
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              style={{ maxWidth: '280px' }}
-            />
-            <Select
-              options={[
-                { value: '', label: 'All Statuses' },
-                { value: 'DRAFT', label: 'Draft' },
-                { value: 'SUBMITTED', label: 'Pending Approval' },
-                { value: 'APPROVED', label: 'Approved' },
-                { value: 'FINAL', label: 'Final & Locked' },
-                { value: 'REJECTED', label: 'Rejected' },
-              ]}
-              value={statusFilter}
-              onChange={(e) => setStatusFilter(e.target.value)}
-              style={{ maxWidth: '160px' }}
-            />
-          </div>
-        </CardHeader>
-
-        <CardBody style={{ padding: 0 }}>
-          <TableContainer>
-            <Table>
-              <Thead>
-                <Tr>
-                  <Th>Document Details</Th>
-                  <Th>Employee</Th>
-                  <Th>Reference No.</Th>
-                  <Th>Status</Th>
-                  <Th>Generated Date</Th>
-                  <Th style={{ textAlign: 'right' }}>Actions</Th>
-                </Tr>
-              </Thead>
-              <Tbody>
-                {loading ? (
-                  <Tr>
-                    <Td colSpan={6} style={{ textAlign: 'center', padding: '32px', color: '#64748B' }}>
-                      Loading document repository...
-                    </Td>
-                  </Tr>
-                ) : filteredDocs.length === 0 ? (
-                  <Tr>
-                    <Td colSpan={6} style={{ textAlign: 'center', padding: '32px', color: '#64748B' }}>
-                      No documents found matching your criteria.
-                    </Td>
-                  </Tr>
-                ) : (
-                  filteredDocs.map((doc) => (
-                    <Tr key={doc.id}>
-                      <Td style={{ fontWeight: 600, color: '#0F172A' }}>
-                        <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                          <FileText style={{ width: '18px', height: '18px', color: '#3B82F6' }} />
-                          <div>
-                            <div>{doc.title}</div>
-                            <div style={{ fontSize: '12px', color: '#64748B', fontWeight: 400 }}>{doc.category || 'Official Document'}</div>
-                          </div>
-                        </div>
-                      </Td>
-                      <Td>{doc.employeeName || 'N/A'}</Td>
-                      <Td>
-                        <code style={{ fontSize: '12px', background: '#F1F5F9', padding: '2px 6px', borderRadius: '4px' }}>
-                          {doc.referenceNumber || doc.id.slice(0, 8)}
-                        </code>
-                      </Td>
-                      <Td>
-                        {doc.status === 'FINAL' || doc.status === 'APPROVED' ? (
-                          <Badge variant="success">Final & Locked</Badge>
-                        ) : doc.status === 'SUBMITTED' ? (
-                          <Badge variant="warning">Pending Approval</Badge>
-                        ) : doc.status === 'REJECTED' ? (
-                          <Badge variant="error">Rejected</Badge>
-                        ) : (
-                          <Badge variant="neutral">Draft</Badge>
-                        )}
-                      </Td>
-                      <Td>{doc.uploadedAt ? new Date(doc.uploadedAt).toLocaleDateString() : 'Today'}</Td>
-                      <Td style={{ textAlign: 'right' }}>
-                        <div style={{ display: 'flex', gap: '6px', justifyContent: 'flex-end' }}>
-                          {doc.status === 'SUBMITTED' && (String(user?.role).toLowerCase() === 'admin' || String(user?.role).toLowerCase() === 'employer') && (
-                            <Button
-                              variant="secondary"
-                              size="sm"
-                              onClick={() => setApproveModalDoc(doc)}
-                              style={{ color: '#D97706', borderColor: '#FCD34D' }}
-                            >
-                              Review Approval
-                            </Button>
-                          )}
-                          <Button
-                            variant="secondary"
-                            size="sm"
-                            onClick={() => handleDownload(doc.id)}
-                            icon={<Download style={{ width: '14px', height: '14px' }} />}
-                          >
-                            View / Print
-                          </Button>
-                        </div>
-                      </Td>
-                    </Tr>
-                  ))
-                )}
-              </Tbody>
-            </Table>
-          </TableContainer>
-        </CardBody>
-      </Card>
-
-      {/* Approval Modal */}
-      {approveModalDoc && (
-        <Modal
-          isOpen={Boolean(approveModalDoc)}
-          onClose={() => setApproveModalDoc(null)}
-          title="Review & Approve Document"
+      <div className="dc-stats">
+        <button className="dc-stat" onClick={() => { setStatus(''); setFrom(''); }}>
+          <div className="dc-stat__label">Documents issued</div>
+          <div className="dc-stat__value">{s?.total ?? '–'}</div>
+        </button>
+        <button
+          className="dc-stat"
+          onClick={() => {
+            const d = new Date();
+            setFrom(`${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-01`);
+          }}
         >
-          <div style={{ padding: '16px 0' }}>
-            <p>
-              Reviewing approval request for <strong>{approveModalDoc.title}</strong> generated for{' '}
-              <strong>{approveModalDoc.employeeName}</strong>.
-            </p>
-            <div style={{ marginTop: '16px' }}>
-              <label style={{ fontSize: '14px', fontWeight: 500, display: 'block', marginBottom: '6px' }}>
-                Approval / Rejection Remarks (Optional)
-              </label>
-              <Input
-                value={approvalComments}
-                onChange={(e) => setApprovalComments(e.target.value)}
-                placeholder="Enter remarks..."
-              />
+          <div className="dc-stat__label">This month</div>
+          <div className="dc-stat__value">{s?.thisMonth ?? '–'}</div>
+        </button>
+        <button className="dc-stat is-warn" onClick={() => setStatus('Pending approval')}>
+          <div className="dc-stat__label">Waiting for approval</div>
+          <div className="dc-stat__value">{s?.pending ?? '–'}</div>
+        </button>
+        <div className="dc-stat">
+          <div className="dc-stat__label">Employees with documents</div>
+          <div className="dc-stat__value">{s?.employees ?? '–'}</div>
+        </div>
+      </div>
+
+      <div className="dc-shortcuts">
+        {[
+          { icon: <FilePlus2 size={16} />, label: 'Document Generator', hint: 'Letters filled from records', to: '/document-management/generate' },
+          { icon: <ClipboardCheck size={16} />, label: 'Employee Documents', hint: 'Collect and verify', to: '/document-management/employee-documents' },
+          { icon: <FileStack size={16} />, label: 'Bulk Documents', hint: 'Many employees at once', to: '/document-management/bulk' },
+          { icon: <LayoutTemplate size={16} />, label: 'Smart Templates', hint: 'Your own wording', to: '/document-management/templates' },
+          { icon: <Settings2 size={16} />, label: 'Document Types', hint: 'Categories and approvals', to: '/document-management/types' },
+          { icon: <Files size={16} />, label: 'Document Uploads', hint: 'Other files on record', to: '/documents' },
+        ].map((x) => (
+          <button key={x.to} className="dc-shortcut" onClick={() => navigate(x.to)}>
+            <span className="dc-shortcut__icon">{x.icon}</span>
+            <span><span className="dc-shortcut__label">{x.label}</span><span className="dc-shortcut__hint">{x.hint}</span></span>
+          </button>
+        ))}
+      </div>
+
+      <div className="dc-card">
+        <div className="dc-card__head">
+          <div className="dc-toolbar" style={{ width: '100%' }}>
+            <div className="dc-grow"><input className="dc-input" placeholder="Search title, employee or reference" value={q} onChange={(e) => setQ(e.target.value)} /></div>
+            <select className="dc-input" value={type} onChange={(e) => setType(e.target.value)} aria-label="Document type">
+              <option value="">All types</option>
+              {(data?.types || []).map((t) => <option key={t} value={t}>{t}</option>)}
+            </select>
+            <select className="dc-input" value={status} onChange={(e) => setStatus(e.target.value)} aria-label="Status">
+              <option value="">Any status</option>
+              {(['Issued', 'Pending approval', 'Rejected', 'Draft', 'Cancelled'] as Status[]).map((x) => <option key={x} value={x}>{x}</option>)}
+            </select>
+            <select className="dc-input" value={source} onChange={(e) => setSource(e.target.value)} aria-label="Made with">
+              <option value="">Made with anything</option>
+              <option value="generator">Document Generator</option>
+              <option value="template">Smart templates / bulk</option>
+            </select>
+            <input className="dc-input" type="date" value={from} onChange={(e) => setFrom(e.target.value)} aria-label="From" style={{ width: 'auto' }} />
+            <input className="dc-input" type="date" value={to} onChange={(e) => setTo(e.target.value)} aria-label="To" style={{ width: 'auto' }} />
+            {filtered && <Button size="sm" variant="ghost" onClick={() => { setQ(''); setType(''); setStatus(''); setSource(''); setFrom(''); setTo(''); }}>Clear</Button>}
+          </div>
+        </div>
+        <div className="dc-scroll">
+          <table className="dc-list">
+            <thead>
+              <tr><th>Document</th><th>Employee</th><th>Status</th><th>Reference</th><th>Issued</th><th>By</th><th /></tr>
+            </thead>
+            <tbody>
+              {(data?.rows || []).map((r) => (
+                <tr key={`${r.source}-${r.id}`} className="is-clickable" onClick={() => openEntry(r)}>
+                  <td><div>{r.title}</div><div className="dc-sub">{r.typeName}</div></td>
+                  <td>{r.employeeName ? <><div>{r.employeeName}</div><div className="dc-sub">{r.employeeCode}</div></> : '–'}</td>
+                  <td><span className={`dc-pill ${PILL[r.status]}`}>{r.status}</span></td>
+                  <td className="dc-sub">{r.reference || '–'}</td>
+                  <td>{fmtDate(r.createdAt)}</td>
+                  <td className="dc-sub">{r.createdBy || '–'}</td>
+                  <td className="dc-num" onClick={(e) => e.stopPropagation()}>
+                    <Button size="sm" variant="ghost" icon={<Eye size={14} />} disabled={!r.hasFile} title={r.hasFile ? 'Open' : 'No file stored for this record'} onClick={() => openIssued(r, (m) => showToast(m, 'error'))}>
+                      Open
+                    </Button>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          {error && <div className="dc-empty">{error}</div>}
+          {!error && data && !data.rows.length && (
+            <div className="dc-empty">
+              {filtered ? 'No document matches these filters.' : 'No documents issued yet. Use New document to make the first one.'}
+            </div>
+          )}
+          {!data && !error && <div className="dc-empty">Loading…</div>}
+          {data && data.matched > data.rows.length && <div className="dc-empty">Showing the latest {data.rows.length} of {data.matched}. Narrow the filters to see others.</div>}
+        </div>
+      </div>
+
+      <Drawer isOpen={!!entry} onClose={() => setEntry(null)} title={entry?.title || ''} width="520px">
+        {entry && (
+          <div className="dc-detail">
+            <div className="dc-detail__head">
+              <span className={`dc-pill ${PILL[entry.status]}`}>{entry.status}</span>
+              <span className="dc-sub">{entry.typeName}</span>
+            </div>
+            <dl className="dc-fields">
+              <dt>Employee</dt><dd>{entry.employeeName ? `${entry.employeeName} (${entry.employeeCode || '–'})` : '–'}</dd>
+              <dt>Issued</dt><dd>{fmtDate(entry.createdAt)}{entry.createdBy ? ` by ${entry.createdBy}` : ''}</dd>
+              {entry.fields.map(([k, v]) => (
+                <React.Fragment key={k}><dt>{k}</dt><dd>{v}</dd></React.Fragment>
+              ))}
+            </dl>
+            <div className="dc-detail__actions">
+              <Button variant="outline" icon={<Eye size={14} />} disabled={!entry.hasFile} onClick={() => openIssued(entry, (m) => showToast(m, 'error'))}>Open</Button>
+              <Button variant="outline" icon={<Printer size={14} />} disabled={!entry.hasFile} onClick={() => openIssued(entry, (m) => showToast(m, 'error'))}>Print</Button>
             </div>
 
-            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '12px', marginTop: '24px' }}>
-              <Button
-                variant="secondary"
-                onClick={() => handleApproveReject(approveModalDoc.id, 'REJECT')}
-                disabled={submittingAction}
-                icon={<XCircle style={{ width: '16px', height: '16px' }} />}
-                style={{ color: '#DC2626', borderColor: '#FCA5A5' }}
-              >
-                Reject Document
-              </Button>
-              <Button
-                variant="primary"
-                onClick={() => handleApproveReject(approveModalDoc.id, 'APPROVE')}
-                disabled={submittingAction}
-                icon={<CheckCircle style={{ width: '16px', height: '16px' }} />}
-                style={{ background: '#10B981' }}
-              >
-                Approve & Seal Document
-              </Button>
-            </div>
+            {entry.canApprove && (
+              <div className="dc-approve">
+                <h4>Approval</h4>
+                <textarea rows={3} className="dc-input" style={{ height: 'auto', padding: '8px 10px' }} placeholder="Comments (needed to reject)" value={remarks} onChange={(e) => setRemarks(e.target.value)} />
+                <div className="dc-detail__actions">
+                  <Button variant="danger" icon={<XCircle size={14} />} isLoading={busy} onClick={() => decide('REJECT')}>Reject</Button>
+                  <Button variant="primary" icon={<CheckCircle2 size={14} />} isLoading={busy} onClick={() => decide('APPROVE')}>Approve</Button>
+                </div>
+              </div>
+            )}
+
+            <h4 className="dc-timeline__title">Timeline</h4>
+            <ol className="dc-timeline">
+              {entry.timeline.map((t, i) => (
+                <li key={i}>
+                  <div className="dc-timeline__label">{t.label}{t.by ? <span className="dc-sub"> · {t.by}</span> : null}</div>
+                  <div className="dc-sub">{new Date(t.at).toLocaleString('en-IN', { day: 'numeric', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit' })}</div>
+                  {t.note && <div className="dc-timeline__note">{t.note}</div>}
+                </li>
+              ))}
+            </ol>
           </div>
-        </Modal>
-      )}
+        )}
+      </Drawer>
     </div>
   );
 };
