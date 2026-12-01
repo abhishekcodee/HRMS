@@ -113,7 +113,7 @@ describe('Centralized Multi-Document Generator System Test Suite', () => {
 
     expect(res.status).toBe(201);
     expect(res.body.success).toBe(true);
-    expect(res.body.data.fileName).toBe('Appointment_Letter_Rahul_Sharma_EMP001.pdf');
+    expect(res.body.data.fileName).toBe('Appointment_Letter_Rahul_Sharma_EMP001_v1.pdf');
     expect(res.body.data.versionNumber).toBeGreaterThanOrEqual(1);
   });
 
@@ -135,7 +135,7 @@ describe('Centralized Multi-Document Generator System Test Suite', () => {
 
     expect(res.status).toBe(201);
     expect(res.body.success).toBe(true);
-    expect(res.body.data.fileName).toBe('Leaving_Certificate_Rahul_Sharma_EMP001.pdf');
+    expect(res.body.data.fileName).toBe('Leaving_Certificate_Rahul_Sharma_EMP001_v1.pdf');
   });
 
   it('6. Generate Experience Certificate - should create experience certificate record', async () => {
@@ -156,7 +156,7 @@ describe('Centralized Multi-Document Generator System Test Suite', () => {
 
     expect(res.status).toBe(201);
     expect(res.body.success).toBe(true);
-    expect(res.body.data.fileName).toBe('Experience_Certificate_Amit_Kumar_EMP002.pdf');
+    expect(res.body.data.fileName).toBe('Experience_Certificate_Amit_Kumar_EMP002_v1.pdf');
   });
 
   it('7. Generate Relieving Letter - should create relieving letter record', async () => {
@@ -175,7 +175,7 @@ describe('Centralized Multi-Document Generator System Test Suite', () => {
 
     expect(res.status).toBe(201);
     expect(res.body.success).toBe(true);
-    expect(res.body.data.fileName).toBe('Relieving_Letter_Amit_Kumar_EMP002.pdf');
+    expect(res.body.data.fileName).toBe('Relieving_Letter_Amit_Kumar_EMP002_v1.pdf');
   });
 
   it('8. Generate Salary Certificate - should create salary certificate record', async () => {
@@ -195,7 +195,7 @@ describe('Centralized Multi-Document Generator System Test Suite', () => {
 
     expect(res.status).toBe(201);
     expect(res.body.success).toBe(true);
-    expect(res.body.data.fileName).toBe('Salary_Certificate_Priya_Verma_EMP003.pdf');
+    expect(res.body.data.fileName).toBe('Salary_Certificate_Priya_Verma_EMP003_v1.pdf');
   });
 
   it('9. Generate Warning Letter - should create warning notice record', async () => {
@@ -217,7 +217,7 @@ describe('Centralized Multi-Document Generator System Test Suite', () => {
 
     expect(res.status).toBe(201);
     expect(res.body.success).toBe(true);
-    expect(res.body.data.fileName).toBe('Warning_Letter_Priya_Verma_EMP003.pdf');
+    expect(res.body.data.fileName).toBe('Warning_Letter_Priya_Verma_EMP003_v1.pdf');
   });
 
   it('10. Document History & Versioning - should retrieve ledger and increment versions on regeneration', async () => {

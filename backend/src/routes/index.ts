@@ -13,6 +13,8 @@ import { zktecoModule } from '../modules/zkteco/index.js';
 import { leaveModule } from '../modules/leave/index.js';
 import { documentsModule } from '../modules/documents/index.js';
 import { employeeDocumentsRouter } from '../modules/documents/employeeDocuments.js';
+import { deleteGeneratorTemplate, listGeneratorTemplates, saveGeneratorTemplate } from '../modules/documents/generatorTemplates.js';
+import { getGeneratedPdf, getGeneratorCompany, getGeneratorContext, listGeneratorEmployees } from '../modules/documents/generatorContext.js';
 import { notificationsModule } from '../modules/notifications/index.js';
 import { reportsModule } from '../modules/reports/index.js';
 import { auditModule } from '../modules/audit/index.js';
@@ -157,9 +159,18 @@ v1Router.put('/document-management/letterhead/margins', authenticateToken, requi
 v1Router.put('/document-management/letterhead/settings', authenticateToken, requireRole(['admin', 'employer']), updateLetterheadSettings);
 
 // Centralized Multi-Document Generator Endpoints
+const wrapAsync = (fn: any) => (req: any, res: any, next: any) => Promise.resolve(fn(req, res, next)).catch(next);
 v1Router.get('/document-management/generator/types', authenticateToken, getHRDocumentTypes);
-v1Router.post('/document-management/generator/generate', authenticateToken, requireRole(['admin', 'employer']), generateHRDocument);
-v1Router.get('/document-management/generator/history', authenticateToken, getHRDocumentsHistory);
+v1Router.post('/document-management/generator/generate', authenticateToken, tenantMiddleware, requireRole(['admin', 'employer']), generateHRDocument);
+v1Router.get('/document-management/generator/history', authenticateToken, tenantMiddleware, getHRDocumentsHistory);
+v1Router.get('/document-management/generator/company', authenticateToken, tenantMiddleware, requireHr, wrapAsync(getGeneratorCompany));
+v1Router.get('/document-management/generator/employees', authenticateToken, tenantMiddleware, requireHr, wrapAsync(listGeneratorEmployees));
+v1Router.get('/document-management/generator/context/:employeeId', authenticateToken, tenantMiddleware, requireHr, getGeneratorContext);
+v1Router.get('/document-management/generator/templates', authenticateToken, tenantMiddleware, requireHr, wrapAsync(listGeneratorTemplates));
+v1Router.post('/document-management/generator/templates', authenticateToken, tenantMiddleware, requireHr, wrapAsync(saveGeneratorTemplate));
+v1Router.put('/document-management/generator/templates/:id', authenticateToken, tenantMiddleware, requireHr, wrapAsync(saveGeneratorTemplate));
+v1Router.delete('/document-management/generator/templates/:id', authenticateToken, tenantMiddleware, requireHr, wrapAsync(deleteGeneratorTemplate));
+v1Router.get('/document-management/generator/:id/pdf', authenticateToken, tenantMiddleware, wrapAsync(getGeneratedPdf));
 
 // Appointment Letters Top-Level Endpoints
 v1Router.get('/appointment-letters/templates/default', authenticateToken, getDefaultTemplate);

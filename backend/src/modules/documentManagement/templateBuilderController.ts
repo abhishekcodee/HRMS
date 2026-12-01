@@ -2,13 +2,14 @@ import { Response } from 'express';
 import { v4 as uuidv4 } from 'uuid';
 import { pool } from '../../database/index.js';
 import { AuthRequest } from '../../middleware/authMiddleware.js';
+import { getTenantId } from '../../middleware/tenantMiddleware.js';
 import { validateTemplate } from './templateEngine.js';
 import { logger } from '../../utils/logger.js';
 
 export async function getDocumentTemplates(req: AuthRequest, res: Response): Promise<void> {
   try {
     const { documentTypeId, document_type, company_id } = req.query as any;
-    const companyId = (req as any).user?.companyId || company_id || 'cmp-default-001';
+    const companyId = getTenantId(req as any) ?? (req as any).user?.companyId ?? null;
 
     let query = `
       SELECT dt.id, dt.company_id as companyId, dt.document_type_id as documentTypeId,
@@ -51,7 +52,7 @@ export async function getDocumentTemplates(req: AuthRequest, res: Response): Pro
 export async function getActiveTemplateForType(req: AuthRequest, res: Response): Promise<void> {
   try {
     const { document_type, company_id } = req.query as any;
-    const companyId = (req as any).user?.companyId || company_id || 'cmp-default-001';
+    const companyId = getTenantId(req as any) ?? (req as any).user?.companyId ?? null;
 
     if (!document_type) {
       res.status(400).json({ success: false, error: { code: 'VALIDATION_ERROR', message: 'document_type query param is required.' } });
@@ -197,7 +198,7 @@ export async function saveDocumentTemplate(req: AuthRequest, res: Response): Pro
       return;
     }
 
-    const companyId = (req as any).user?.companyId || company_id || 'cmp-default-001';
+    const companyId = getTenantId(req as any) ?? (req as any).user?.companyId ?? null;
 
     let resolvedDocTypeId = documentTypeId;
     if (!resolvedDocTypeId && document_type) {
