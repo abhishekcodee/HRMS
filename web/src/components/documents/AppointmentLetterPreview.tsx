@@ -36,6 +36,8 @@ export interface AppointmentLetterData {
   joiningDate?: string;
   employeeCode?: string;
   acceptanceDate?: string;
+  /** Terms from the accepted job offer, printed after the standard clauses */
+  offerTerms?: { title: string; text: string }[];
   workLocation?: string;
   reportingManager?: string;
   reportingTime?: string;
@@ -100,6 +102,7 @@ export const AppointmentLetterPreview: React.FC<AppointmentLetterPreviewProps> =
     joiningDate = '',
     employeeCode = '',
     acceptanceDate = '',
+    offerTerms = [],
     probationPeriod = '',
 
     hrName = '',
@@ -136,8 +139,8 @@ export const AppointmentLetterPreview: React.FC<AppointmentLetterPreviewProps> =
   const renderTopHeader = (pageNum: number = 1) => (
     <div style={{ width: '100%', marginBottom: '16px', zIndex: 2, position: 'relative' }}>
       <div style={{ textAlign: 'right', fontSize: '11pt', color: '#1E293B', lineHeight: 1.4 }}>
-        <div style={{ fontWeight: 600, fontSize: '13pt', color: '#0F172A' }}>[{displayCompanyName}]</div>
-        <div style={{ color: '#475569', fontSize: '10.5pt' }}>[{displayCompanyAddress}]</div>
+        <div style={{ fontWeight: 600, fontSize: '13pt', color: '#0F172A' }}>{displayCompanyName}</div>
+        {displayCompanyAddress && <div style={{ color: '#475569', fontSize: '10.5pt' }}>{displayCompanyAddress}</div>}
       </div>
       <div style={{ height: '1px', backgroundColor: '#94A3B8', width: '100%', marginTop: '8px', marginBottom: '8px' }} />
       <div style={{ textAlign: 'right', fontSize: '10.5pt', color: '#0F172A' }}>
@@ -151,8 +154,8 @@ export const AppointmentLetterPreview: React.FC<AppointmentLetterPreviewProps> =
       <div style={{ height: '1px', backgroundColor: '#94A3B8', width: '100%', marginBottom: '8px' }} />
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: '8.5pt', color: '#64748B' }}>
         <div>
-          <span style={{ fontWeight: 600, color: '#475569' }}>[{displayCompanyName}]</span>
-          <span> • Registered Office: [{displayCompanyAddress}]</span>
+          <span style={{ fontWeight: 600, color: '#475569' }}>{displayCompanyName}</span>
+          {displayCompanyAddress && <span> • Registered Office: {displayCompanyAddress}</span>}
         </div>
         <div style={{ fontWeight: 600, color: '#475569', letterSpacing: '0.05em' }}>
           Page {pageNum} of {pagesTotal}
@@ -293,13 +296,13 @@ export const AppointmentLetterPreview: React.FC<AppointmentLetterPreviewProps> =
             {/* Opening Block */}
             <div style={{ marginBottom: '16px', lineHeight: 1.55 }}>
               <div style={{ fontSize: '10.5pt', color: '#0F172A' }}>
-                Dear <strong>[{fullEmployeeName}]</strong>,
+                Dear <strong>{fullEmployeeName}</strong>,
               </div>
               <div style={{ marginTop: '10px', fontSize: '10.5pt', color: '#0F172A' }}>
-                Appointment as <strong>[{displayDesignation}]</strong>
+                Appointment as <strong>{displayDesignation}</strong>
               </div>
               <div style={{ marginTop: '10px', textAlign: 'justify', fontSize: '10pt', color: '#334155' }}>
-                We refer to your recent interview for the position and are please to advise that we are offering you the position with <strong>[{displayCompanyName}]</strong> effective from <strong>[{displayJoiningDate}]</strong> under the following terms and conditions:
+                We refer to your recent interview for the position and are pleased to advise that we are offering you the position with <strong>{displayCompanyName}</strong> effective from <strong>{displayJoiningDate}</strong> under the following terms and conditions:
               </div>
             </div>
 
@@ -415,6 +418,15 @@ export const AppointmentLetterPreview: React.FC<AppointmentLetterPreviewProps> =
                     No authority is vested upon you to make any financial commitment and enter into agreements/contracts/understandings of any nature with any second party and third party without seeking the prior permission/approval of the management. Any violation to exceed your specified authority as mentioned will be seriously viewed and disciplinary/appropriate legal action will be taken.
                   </p>
                 </div>
+
+                {offerTerms.filter((t) => t.title || t.text).map((t, i) => (
+                  <div key={i}>
+                    <h3 style={{ fontSize: '11.5pt', fontWeight: 600, color: '#1E293B', margin: '0 0 4px 0' }}>
+                      {10 + i}. {t.title}
+                    </h3>
+                    <p style={{ margin: 0 }}>{t.text}</p>
+                  </div>
+                ))}
               </div>
 
               {/* Acceptance prompt */}
@@ -425,17 +437,17 @@ export const AppointmentLetterPreview: React.FC<AppointmentLetterPreviewProps> =
               {/* HR Signatory Block */}
               <div style={{ marginTop: '16px', lineHeight: 1.4, fontSize: '10pt', color: '#0F172A' }}>
                 <div>Sincerely,</div>
-                <div style={{ marginTop: '24px', fontWeight: 500 }}>[{displayHrName}]</div>
-                <div>[{displayHrDesignation}]</div>
-                <div>[{displayCompanyName}]</div>
+                <div style={{ marginTop: '24px', fontWeight: 500 }}>{displayHrName}</div>
+                <div>{displayHrDesignation}</div>
+                <div>{displayCompanyName}</div>
               </div>
             </div>
 
             {/* Bottom Employee Acceptance Section */}
             <div style={{ marginTop: '18px', paddingTop: '12px', borderTop: '1px dashed #CBD5E1', fontSize: '9.5pt', color: '#0F172A', lineHeight: 1.4 }}>
               <div>I agree to the appointment and accept the above terms and conditions of service.</div>
-              <div style={{ marginTop: '8px' }}>Name: <strong>[{fullEmployeeName}]</strong></div>
-              <div>Employee ID : <strong>[{displayEmployeeCode}]</strong></div>
+              <div style={{ marginTop: '8px' }}>Name: <strong>{fullEmployeeName}</strong></div>
+              <div>Employee ID : <strong>{displayEmployeeCode}</strong></div>
               <div>Date: <strong>{acceptanceDate}</strong></div>
               <div style={{ marginTop: '10px' }}>Signature: ....................................</div>
             </div>

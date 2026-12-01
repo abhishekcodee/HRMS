@@ -1,9 +1,11 @@
 import { Response } from 'express';
 import { v4 as uuidv4 } from 'uuid';
-import path from 'path';
-import fs from 'fs';
 import { pool } from '../../database/index.js';
 import { AuthRequest } from '../../middleware/authMiddleware.js';
+import { getTenantId } from '../../middleware/tenantMiddleware.js';
+import { isHr } from '../../security/accessControl.js';
+import { MAX_DB_FILE_BYTES, formatBytes, saveDbFile } from './fileStore.js';
+import { employeeInCompany } from './generatorContext.js';
 
 export function sanitizeFilename(input: string): string {
   return (input || '')
@@ -101,7 +103,33 @@ export async function generateHRDocument(req: AuthRequest, res: Response): Promi
     } = req.body;
 
     const actorUserId = req.user?.id || 'sys-admin';
-    const companyId = (req as any).user?.companyId || (req.query?.company_id as string) || (req.body?.company_id as string) || 'cmp-default-001';
+    // the caller's own company only (never a company id sent in the request)
+    const companyId = getTenantId(req as any);
+
+    // the employee must belong to that company; an unknown id is refused rather than stored
+    let employeeUserId: string | null = null;
+    if (employee_id) {
+      const emp = await employeeInCompany(companyId, String(employee_id));
+      if (!emp) {
+        res.status(404).json({ success: false, error: { code: 'NOT_FOUND', message: 'Employee not found in your company.' } });
+        return;
+      }
+      employeeUserId = emp.id;
+    }
+
+    // the PDF made in the browser from the preview (data URL or plain base64)
+    let pdf: Buffer | null = null;
+    if (req.body?.pdf_base64) {
+      pdf = Buffer.from(String(req.body.pdf_base64).replace(/^data:application\/pdf;[^,]*,/, ''), 'base64');
+      if (pdf.subarray(0, 5).toString('latin1') !== '%PDF-') {
+        res.status(400).json({ success: false, error: { code: 'VALIDATION_ERROR', message: 'The PDF could not be read. Please generate it again.' } });
+        return;
+      }
+      if (pdf.length > MAX_DB_FILE_BYTES) {
+        res.status(400).json({ success: false, error: { code: 'VALIDATION_ERROR', message: 'The PDF is larger than 5 MB. Remove large images and try again.' } });
+        return;
+      }
+    }
 
     // 1. Mandatory Field Validation
     if (!employee_name || !employee_name.trim()) {
@@ -112,7 +140,8 @@ export async function generateHRDocument(req: AuthRequest, res: Response): Promi
       return;
     }
 
-    if (!employee_code || !employee_code.trim()) {
+    // appointment and offer letters may be for a candidate who has no employee ID yet
+    if ((!employee_code || !String(employee_code).trim()) && !['APPOINTMENT_LETTER', 'OFFER_LETTER'].includes(document_type)) {
       res.status(400).json({
         success: false,
         error: { code: 'VALIDATION_ERROR', message: 'Employee ID is required.' },
@@ -156,14 +185,14 @@ export async function generateHRDocument(req: AuthRequest, res: Response): Promi
     try {
       // 2. Check Company Letterhead Policy & Active Letterhead
       const [lhRows]: any = await conn.query(
-        `SELECT id, version FROM company_letterheads WHERE company_id = ? AND is_active = 1 LIMIT 1`,
+        `SELECT id, version FROM company_letterheads WHERE company_id <=> ? AND is_active = 1 LIMIT 1`,
         [companyId]
       );
       const activeLetterheadId = lhRows.length > 0 ? lhRows[0].id : null;
       const activeLetterheadVersion = lhRows.length > 0 ? lhRows[0].version : 1;
 
       const [settingRows]: any = await conn.query(
-        `SELECT require_letterhead FROM company_letterhead_settings WHERE company_id = ? LIMIT 1`,
+        `SELECT require_letterhead FROM company_letterhead_settings WHERE company_id <=> ? LIMIT 1`,
         [companyId]
       );
       const requireLetterhead = settingRows.length > 0 ? Boolean(settingRows[0].require_letterhead) : false;
@@ -178,11 +207,19 @@ export async function generateHRDocument(req: AuthRequest, res: Response): Promi
       }
 
       // 3. Lookup existing version number for this employee & document type
-      const [verRows]: any = await conn.query(
-        `SELECT COUNT(*) as verCount FROM generated_hr_documents 
-         WHERE document_type = ? AND (employee_code = ? OR user_id = ?)`,
-        [document_type, employee_code, employee_id || employee_code]
-      );
+      const code = String(employee_code || '').trim();
+      // employees are matched by code / user; a candidate without a code by name
+      const [verRows]: any = code || employeeUserId
+        ? await conn.query(
+            `SELECT COUNT(*) as verCount FROM generated_hr_documents
+             WHERE company_id <=> ? AND document_type = ? AND ((employee_code = ? AND employee_code <> '') OR user_id = ?)`,
+            [companyId, document_type, code, employeeUserId || code]
+          )
+        : await conn.query(
+            `SELECT COUNT(*) as verCount FROM generated_hr_documents
+             WHERE company_id <=> ? AND document_type = ? AND employee_code = '' AND user_id IS NULL AND employee_name = ?`,
+            [companyId, document_type, employee_name]
+          );
       const versionNumber = (verRows[0]?.verCount || 0) + 1;
 
       // 4. Generate Sanitized PDF Filename
@@ -200,12 +237,11 @@ export async function generateHRDocument(req: AuthRequest, res: Response): Promi
         default: typePrefix = sanitizeFilename(document_type); break;
       }
 
-      const fileName = `${typePrefix}_${cleanEmpName}_${cleanEmpCode}.pdf`;
-      const relativePdfPath = `/uploads/documents/generated/${fileName}`;
-      const absolutePdfDir = path.join(process.cwd(), 'public', 'uploads', 'documents', 'generated');
-      if (!fs.existsSync(absolutePdfDir)) {
-        fs.mkdirSync(absolutePdfDir, { recursive: true });
-      }
+      const fileName = `${[typePrefix, cleanEmpName, cleanEmpCode].filter(Boolean).join('_')}_v${versionNumber}.pdf`;
+      // stored in the database so it survives redeploys; null when no PDF was sent (record only)
+      const relativePdfPath = pdf
+        ? await saveDbFile({ companyId, ownerUserId: employeeUserId, fileName, data: pdf, createdBy: actorUserId })
+        : null;
 
       const id = uuidv4();
       const salaryJson = JSON.stringify({
@@ -242,10 +278,10 @@ export async function generateHRDocument(req: AuthRequest, res: Response): Promi
           document_type,
           template_id || null,
           versionNumber,
-          employee_id || null,
+          employeeUserId,
           salutation,
           employee_name,
-          employee_code,
+          code,
           designation,
           department,
           document_date,
@@ -275,9 +311,9 @@ export async function generateHRDocument(req: AuthRequest, res: Response): Promi
            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
           [
             id,
-            employee_id || null,
+            employeeUserId,
             employee_name,
-            employee_code,
+            code,
             designation,
             joining_date || document_date,
             document_date,
@@ -300,10 +336,24 @@ export async function generateHRDocument(req: AuthRequest, res: Response): Promi
         );
       }
 
+      // keep a copy on the employee's profile (their "Other documents"), like a Frappe attachment on the Employee
+      let employeeDocumentId: string | null = null;
+      if (pdf && employeeUserId) {
+        const typeName = SUPPORTED_DOCUMENT_TYPES.find((t) => t.type === document_type)?.name || 'HR Document';
+        const copy = await saveDbFile({ companyId, ownerUserId: employeeUserId, fileName, data: pdf, createdBy: actorUserId });
+        employeeDocumentId = uuidv4();
+        await conn.query(
+          `INSERT INTO employee_documents (id, user_id, company_id, title, document_type, file_url, file_size) VALUES (?, ?, ?, ?, 'HR Letter', ?, ?)`,
+          [employeeDocumentId, employeeUserId, companyId, `${typeName} (v${versionNumber})`, copy, formatBytes(pdf.length)]
+        );
+      }
+
       res.status(201).json({
         success: true,
         data: {
           id,
+          employeeDocumentId,
+          hasPdf: !!pdf,
           documentType: document_type,
           employeeName: employee_name,
           employeeCode: employee_code,
@@ -333,7 +383,6 @@ export async function generateHRDocument(req: AuthRequest, res: Response): Promi
  */
 export async function getHRDocumentsHistory(req: AuthRequest, res: Response): Promise<void> {
   try {
-    const role = req.user?.role;
     const userId = req.user?.id;
     const typeFilter = req.query.type as string;
 
@@ -348,7 +397,7 @@ export async function getHRDocumentsHistory(req: AuthRequest, res: Response): Pr
                g.relieving_date as relievingDate, g.salary_details_json as salaryDetailsJson,
                g.document_data_json as documentDataJson, g.company_details_json as companyDetailsJson,
                g.hr_name as hrName, g.hr_designation as hrDesignation,
-               g.file_path as pdfPath, g.status, g.created_at as createdAt,
+               (g.file_path LIKE 'db:%') as hasPdf, g.status, g.created_at as createdAt,
                u.full_name as generatedByName
         FROM generated_hr_documents g
         LEFT JOIN users u ON u.id = g.generated_by
@@ -357,9 +406,17 @@ export async function getHRDocumentsHistory(req: AuthRequest, res: Response): Pr
       const params: any[] = [];
       const conditions: string[] = [];
 
-      if (role === 'employee') {
-        conditions.push(`(g.user_id = ? OR g.employee_code = ?)`);
-        params.push(userId, req.user?.employeeId || userId);
+      if (!isHr(req)) {
+        conditions.push(`g.user_id = ?`);
+        params.push(userId);
+      } else if (!(req.isSuperAdmin && !(req as any).tenantId)) {
+        // HR sees its own company's documents only
+        conditions.push(`g.company_id <=> ?`);
+        params.push(getTenantId(req as any));
+      }
+      if (req.query.employee) {
+        conditions.push(`g.user_id = ?`);
+        params.push(String(req.query.employee));
       }
 
       if (typeFilter) {
@@ -377,6 +434,7 @@ export async function getHRDocumentsHistory(req: AuthRequest, res: Response): Pr
 
       const formatted = rows.map((r: any) => ({
         ...r,
+        hasPdf: Boolean(Number(r.hasPdf)),
         salaryDetails: r.salaryDetailsJson ? JSON.parse(r.salaryDetailsJson) : null,
         documentData: r.documentDataJson ? JSON.parse(r.documentDataJson) : null,
         companyDetails: r.companyDetailsJson ? JSON.parse(r.companyDetailsJson) : null,

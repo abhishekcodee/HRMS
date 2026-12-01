@@ -3,6 +3,7 @@ import crypto from 'crypto';
 import { v4 as uuidv4 } from 'uuid';
 import { pool } from '../../database/index.js';
 import { AuthRequest } from '../../middleware/authMiddleware.js';
+import { getTenantId } from '../../middleware/tenantMiddleware.js';
 import { logger } from '../../utils/logger.js';
 import { resolveTemplateVariables } from './variableResolver.js';
 import { generateDocumentReferenceNumber } from './numberingEngine.js';
@@ -276,9 +277,18 @@ export async function approveDocument(req: AuthRequest, res: Response): Promise<
       return;
     }
 
-    const [docRows]: any = await pool.query(`SELECT id, status, title FROM documents WHERE id = ?`, [id]);
+    // the document must belong to the caller's company (platform super admin in global view excepted)
+    const superGlobal = !!req.isSuperAdmin && !(req as any).tenantId;
+    const [docRows]: any = await pool.query(
+      `SELECT id, status, title FROM documents WHERE id = ? ${superGlobal ? '' : 'AND company_id <=> ?'}`,
+      superGlobal ? [id] : [id, getTenantId(req as any)]
+    );
     if (docRows.length === 0) {
       res.status(404).json({ success: false, error: { code: 'NOT_FOUND', message: 'Document not found.' } });
+      return;
+    }
+    if (!['SUBMITTED', 'PENDING_APPROVAL', 'DRAFT'].includes(String(docRows[0].status).toUpperCase())) {
+      res.status(409).json({ success: false, error: { code: 'NOT_PENDING', message: `This document is already ${String(docRows[0].status).toLowerCase()}.` } });
       return;
     }
 

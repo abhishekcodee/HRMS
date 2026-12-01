@@ -1,4 +1,5 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
+import { afterPaint, blobToDataUrl, pagesToPdf, saveBlob } from '../../utils/pdf';
 import {
   Button,
   Card,
@@ -15,6 +16,7 @@ import {
   Td,
   Badge,
   Alert,
+  Tabs,
 } from '../../components/ui';
 import {
   FileText,
@@ -113,10 +115,28 @@ export const DOCUMENT_FIELDS: DocumentFieldItem[] = [
 
 function getAuthHeaders() {
   const token = localStorage.getItem('hrms_token') || localStorage.getItem('token');
+  const tenant = localStorage.getItem('hrms_active_tenant_id');
   return {
     'Content-Type': 'application/json',
     ...(token ? { Authorization: `Bearer ${token}` } : {}),
+    ...(tenant ? { 'x-tenant-id': tenant } : {}),
   };
+}
+
+/** "2025-02-10" → "10/02/2025" (the generator's date fields use DD/MM/YYYY) */
+const toDmy = (d?: string) => (d && /^\d{4}-\d{2}-\d{2}/.test(d) ? `${d.slice(8, 10)}/${d.slice(5, 7)}/${d.slice(0, 4)}` : d || '');
+const todayDmy = () => toDmy(new Date().toISOString().slice(0, 10));
+/** "2 years 3 months" between two YYYY-MM-DD dates */
+function tenure(from?: string, to?: string) {
+  if (!from) return '';
+  const a = new Date(`${from}T00:00:00`);
+  const b = to ? new Date(`${to}T00:00:00`) : new Date();
+  let months = (b.getFullYear() - a.getFullYear()) * 12 + (b.getMonth() - a.getMonth());
+  if (b.getDate() < a.getDate()) months -= 1;
+  if (months < 0) return '';
+  const y = Math.floor(months / 12);
+  const m = months % 12;
+  return [y ? `${y} year${y > 1 ? 's' : ''}` : '', m ? `${m} month${m > 1 ? 's' : ''}` : ''].filter(Boolean).join(' ') || 'less than a month';
 }
 
 export const MultiDocumentGeneratorStudio: React.FC = () => {
@@ -285,7 +305,7 @@ export const MultiDocumentGeneratorStudio: React.FC = () => {
   const [salutation, setSalutation] = useState('Mr.');
   const [designation, setDesignation] = useState('IOT Developer');
   const [department, setDepartment] = useState('IoT & Embedded Engineering');
-  const [documentDate, setDocumentDate] = useState('31/08/2026');
+  const [documentDate, setDocumentDate] = useState(todayDmy());
   const [employeeAddress, setEmployeeAddress] = useState('Employee address');
   const [city, setCity] = useState('Navi Mumbai');
   const [state, setState] = useState('Maharashtra');
@@ -307,7 +327,7 @@ export const MultiDocumentGeneratorStudio: React.FC = () => {
   const [companyLogoText, setCompanyLogoText] = useState('');
   const [relievingDate, setRelievingDate] = useState('31/08/2026');
   const [resignationDate, setResignationDate] = useState('01/08/2026');
-  const [acceptanceDate, setAcceptanceDate] = useState('31/08/2026');
+  const [acceptanceDate, setAcceptanceDate] = useState('');
   const [experiencePeriod, setExperiencePeriod] = useState('3 Years');
   const [reasonForLeaving, setReasonForLeaving] = useState('Personal reasons / Career advancement');
   const [conductRating, setConductRating] = useState('Good and Satisfactory');
@@ -376,6 +396,11 @@ export const MultiDocumentGeneratorStudio: React.FC = () => {
   const [previewMode, setPreviewMode] = useState(false);
   const [previewScale, setPreviewScale] = useState(0.55);
   const [generating, setGenerating] = useState(false);
+  const [pdfRendering, setPdfRendering] = useState(false);
+  const [savedTemplates, setSavedTemplates] = useState<any[]>([]);
+  const [offerTerms, setOfferTerms] = useState<{ title: string; text: string }[]>([]);
+  const [activeTemplateId, setActiveTemplateId] = useState('');
+  const pdfRootRef = useRef<HTMLDivElement>(null);
   const [validationError, setValidationError] = useState<string | null>(null);
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
 
@@ -456,12 +481,15 @@ export const MultiDocumentGeneratorStudio: React.FC = () => {
 
   const fetchCompanyDetails = async () => {
     try {
-      const res = await fetch('/api/v1/companies', { headers: getAuthHeaders() });
+      // the signed-in user's own company (never simply the first company in a list)
+      const res = await fetch('/api/v1/document-management/generator/company', { headers: getAuthHeaders() });
       const json = await res.json();
-      if (json.success && Array.isArray(json.data) && json.data.length > 0) {
-        const cmp = json.data[0];
+      if (json.success && json.data) {
+        const cmp = json.data;
         if (cmp.name) setCompanyName(cmp.name);
-        if (cmp.worksAddress || cmp.registeredAddress) setCompanyAddress(cmp.worksAddress || cmp.registeredAddress);
+        if (cmp.address || cmp.registeredAddress) setCompanyAddress(cmp.address || cmp.registeredAddress);
+        if (cmp.signatory?.name) setHrName((v) => v || cmp.signatory.name);
+        if (cmp.signatory?.designation) setHrDesignation((v) => (v && v !== 'Authorized Signatory' ? v : cmp.signatory.designation));
         if (cmp.registeredAddress) setRegisteredOffice(cmp.registeredAddress);
         if (cmp.cin) setCompanyCin(cmp.cin);
         if (cmp.gstin) setCompanyGstin(cmp.gstin);
@@ -597,10 +625,10 @@ export const MultiDocumentGeneratorStudio: React.FC = () => {
 
   const fetchEmployeesList = async () => {
     try {
-      const res = await fetch('/api/v1/employees', { headers: getAuthHeaders() });
+      const res = await fetch('/api/v1/document-management/generator/employees', { headers: getAuthHeaders() });
       const json = await res.json();
       if (json.success && Array.isArray(json.data)) {
-        setEmployeesList(json.data);
+        setEmployeesList(json.data.map((e: any) => ({ ...e, fullName: e.name, employeeId: e.code })));
       }
     } catch (err) {
       console.error('Failed to fetch employees:', err);
@@ -632,63 +660,125 @@ export const MultiDocumentGeneratorStudio: React.FC = () => {
     }
   };
 
-  const handleSelectExistingEmployee = (empId: string) => {
+  /** Employee, payroll salary, shift and leave details from the records (GET generator/context). */
+  const loadEmployeeContext = async (empId: string) => {
+    const res = await fetch(`/api/v1/document-management/generator/context/${encodeURIComponent(empId)}`, { headers: getAuthHeaders() });
+    const json = await res.json().catch(() => null);
+    if (!json?.success) throw new Error(json?.error?.message || 'Could not load the employee details.');
+    return json.data as any;
+  };
+
+  const applySalary = (sal: any) => {
+    setMonthlyGross(sal.monthlyGross);
+    setAnnualCtc(sal.annualCtc);
+    setBasicSalary(sal.basic);
+    setHra(sal.hra);
+    setConveyanceAllowance(sal.conveyance);
+    setSpecialAllowance(sal.special);
+    setOtherAllowances(sal.other);
+  };
+
+  const handleSelectExistingEmployee = async (empId: string) => {
     setSelectedEmployeeId(empId);
     if (!empId) return;
-
-    if (inputMode === 'manual') {
-      setInputMode('autofill');
-    }
-
-    const emp = employeesList.find((e) => e.id === empId || e.userId === empId || e.employeeId === empId);
-    if (emp) {
-      setEmployeeName(emp.fullName || emp.name || '');
-      setEmployeeCode(emp.employeeId || emp.emp_code || '');
-      setDesignation(emp.designation || 'Staff');
-      setDepartment(emp.department || emp.department_name || 'General');
-      if (emp.joining_date || emp.joiningDate) {
-        setJoiningDate(emp.joining_date || emp.joiningDate);
-      }
-      if (emp.salary) {
-        const sal = parseFloat(emp.salary);
-        setMonthlyGross(sal);
-        setAnnualCtc(sal * 12);
-        setBasicSalary(sal * 0.5);
-        setHra(sal * 0.25);
-        setConveyanceAllowance(sal * 0.05);
-        setSpecialAllowance(sal * 0.1);
-        setOtherAllowances(sal * 0.1);
-      }
+    if (inputMode === 'manual') setInputMode('autofill');
+    setValidationError(null);
+    try {
+      const ctx = await loadEmployeeContext(empId);
+      setOfferTerms([]);
+      applyContext(ctx);
+      setSuccessMsg(
+        `Filled from ${ctx.employee.name}'s records. Salary: ${ctx.salary.monthlyGross > 0 ? `₹${Math.round(ctx.salary.monthlyGross).toLocaleString('en-IN')} a month (${ctx.salary.source.toLowerCase()})` : 'not on record'}.`
+      );
+    } catch (err: any) {
+      setValidationError(err.message);
     }
   };
 
-  const handleUseExistingSalary = () => {
-    const emp = employeesList.find((e) => e.id === selectedEmployeeId || e.employeeId === employeeCode);
-    if (emp && emp.salary) {
-      const sal = parseFloat(emp.salary);
-      setMonthlyGross(sal);
-      setAnnualCtc(sal * 12);
-      setBasicSalary(sal * 0.5);
-      setHra(sal * 0.25);
-      setConveyanceAllowance(sal * 0.05);
-      setSpecialAllowance(sal * 0.1);
-      setOtherAllowances(sal * 0.1);
-      setSuccessMsg(`Autofilled existing HRMS salary details for ${emp.fullName || emp.name || employeeName} (Gross: ₹${sal.toLocaleString()})`);
-    } else {
-      setMonthlyGross(50000);
-      setAnnualCtc(600000);
-      setBasicSalary(25000);
-      setHra(12500);
-      setConveyanceAllowance(2500);
-      setSpecialAllowance(5000);
-      setOtherAllowances(5000);
-      setSuccessMsg('Autofilled standard default salary structure (Monthly Gross: ₹50,000 / CTC: ₹6,00,000).');
+  /** Puts employee / offer context into the form fields. */
+  const applyContext = (ctx: any) => {
+    {
+      const e = ctx.employee;
+      setEmployeeName(e.name);
+      setAcceptanceDate('');
+      setEmployeeCode(e.code);
+      setSalutation(e.salutation || '');
+      setDesignation(e.designation);
+      setDepartment(e.department);
+      setEmployeeAddress(e.address);
+      setCity(e.city);
+      setState(e.state);
+      setPincode(e.pincode);
+      if (e.joiningDate) setJoiningDate(toDmy(e.joiningDate));
+      if (e.lastWorkingDate) {
+        setLeavingDate(toDmy(e.lastWorkingDate));
+        setRelievingDate(toDmy(e.lastWorkingDate));
+      }
+      const t = tenure(e.joiningDate, e.lastWorkingDate || undefined);
+      if (t) setExperiencePeriod(t);
+      if (e.reportingTo) setReportingManager(e.reportingTo);
+      if (ctx.work.placeOfPosting) setWorkLocation(ctx.work.placeOfPosting);
+      if (ctx.work.shiftStart) {
+        setReportingTime(ctx.work.shiftStart);
+        setWorkingHours(`${ctx.work.shiftStart} to ${ctx.work.shiftEnd}`);
+      }
+      if (ctx.work.workingDays) setWorkingDays(ctx.work.workingDays);
+      if (ctx.company?.name) setCompanyName(ctx.company.name);
+      if (ctx.company?.address) setCompanyAddress(ctx.company.address);
+      if (!hrName && ctx.signatory?.name) setHrName(ctx.signatory.name);
+      if (ctx.salary.monthlyGross > 0) applySalary(ctx.salary);
+    }
+  };
+
+  /** Appointment letter from an accepted job offer (?offer=<id>), as in Frappe HRMS. */
+  const skipDefaultTemplate = useRef(new URLSearchParams(window.location.search).has('offer'));
+  useEffect(() => {
+    const offerId = new URLSearchParams(window.location.search).get('offer');
+    if (!offerId) return;
+    (async () => {
+      try {
+        const res = await fetch(`/api/v1/document-management/generator/offer/${encodeURIComponent(offerId)}`, { headers: getAuthHeaders() });
+        const json = await res.json();
+        if (!json.success) throw new Error(json.error?.message || 'Could not load the job offer.');
+        const ctx = json.data;
+        skipDefaultTemplate.current = true;
+        setSelectedDocType('APPOINTMENT_LETTER');
+        setInputMode('autofill');
+        setSelectedEmployeeId(ctx.offer.employeeId || '');
+        applyContext(ctx);
+        setOfferTerms(ctx.offer.clauses);
+        setSuccessMsg(
+          `Appointment letter for ${ctx.offer.candidateName} filled from the accepted job offer (CTC ₹${Math.round(ctx.salary.annualCtc).toLocaleString('en-IN')} a year${ctx.offer.clauses.length ? `, ${ctx.offer.clauses.length} offer terms added to the letter` : ''}).`
+        );
+      } catch (err: any) {
+        setValidationError(err.message);
+      }
+    })();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const handleUseExistingSalary = async () => {
+    if (!selectedEmployeeId) {
+      setValidationError('Choose an employee first to use their salary from payroll.');
+      return;
+    }
+    try {
+      const ctx = await loadEmployeeContext(selectedEmployeeId);
+      if (!(ctx.salary.monthlyGross > 0)) {
+        setValidationError(`No salary is on record for ${ctx.employee.name}. Assign a salary structure in Payroll, or enter the amounts here.`);
+        return;
+      }
+      applySalary(ctx.salary);
+      setSuccessMsg(`Salary from ${ctx.salary.source.toLowerCase()}: ₹${Math.round(ctx.salary.monthlyGross).toLocaleString('en-IN')} a month, split by your payroll settings.`);
+    } catch (err: any) {
+      setValidationError(err.message);
     }
   };
 
   const validateForm = () => {
     if (!employeeName.trim()) return 'Employee Name is required.';
-    if (!employeeCode.trim()) return 'Employee ID is required.';
+    // a candidate (appointment / offer letter) has no employee ID yet
+    if (!employeeCode.trim() && !['APPOINTMENT_LETTER', 'OFFER_LETTER'].includes(selectedDocType)) return 'Employee ID is required.';
 
     if (selectedDocType === 'APPOINTMENT_LETTER' && !joiningDate.trim()) {
       return 'Date of Joining is required for Appointment Letter.';
@@ -754,24 +844,75 @@ export const MultiDocumentGeneratorStudio: React.FC = () => {
         status: 'GENERATED',
       };
 
+      const pdf = await buildPdf();
       const res = await fetch('/api/v1/document-management/generator/generate', {
         method: 'POST',
         headers: getAuthHeaders(),
-        body: JSON.stringify(payload),
+        body: JSON.stringify({ ...payload, pdf_base64: await blobToDataUrl(pdf) }),
       });
 
       const json = await res.json();
       if (json.success) {
-        setSuccessMsg(`Document for ${employeeName} generated successfully!`);
+        saveBlob(pdf, json.data?.fileName || `${selectedDocType.toLowerCase()}.pdf`);
+        setSuccessMsg(
+          json.data?.employeeDocumentId
+            ? `PDF for ${employeeName} downloaded and saved to their profile (version ${json.data.versionNumber}).`
+            : `PDF for ${employeeName} downloaded and saved in history (version ${json.data?.versionNumber}). Choose an employee to also file it on their profile.`
+        );
         fetchHistory();
-        setPreviewMode(true);
       } else {
         setValidationError(json.error?.message || 'Failed to generate document.');
       }
     } catch (error) {
-      setValidationError('Network error occurred while generating PDF.');
+      setValidationError(error instanceof Error && error.message ? error.message : 'The PDF could not be made. Please try again.');
     } finally {
       setGenerating(false);
+    }
+  };
+
+  /** Opens a stored PDF from history with the login token. */
+  const openStoredPdf = async (id: string) => {
+    const tab = window.open('', '_blank');
+    try {
+      const { Authorization, ...rest } = getAuthHeaders() as any;
+      const res = await fetch(`/api/v1/document-management/generator/${id}/pdf?inline=1`, { headers: { ...(Authorization ? { Authorization } : {}), ...(rest['x-tenant-id'] ? { 'x-tenant-id': rest['x-tenant-id'] } : {}) } });
+      if (!res.ok) {
+        const j = await res.json().catch(() => null);
+        throw new Error(j?.error?.message || 'The PDF could not be opened.');
+      }
+      const url = URL.createObjectURL(await res.blob());
+      if (tab) tab.location.href = url;
+      setTimeout(() => URL.revokeObjectURL(url), 120_000);
+    } catch (err: any) {
+      tab?.close();
+      setValidationError(err.message);
+    }
+  };
+
+  /** Renders the document unscaled off-screen and turns its pages into a PDF. */
+  const buildPdf = async (): Promise<Blob> => {
+    setPdfRendering(true);
+    try {
+      await afterPaint();
+      if (!pdfRootRef.current) throw new Error('The document could not be prepared.');
+      return await pagesToPdf(pdfRootRef.current);
+    } finally {
+      setPdfRendering(false);
+    }
+  };
+
+  /** Print exactly the document (not the whole screen): open the PDF in a new tab for the browser to print. */
+  const handlePrint = async () => {
+    const tab = window.open('', '_blank');
+    try {
+      const pdf = await buildPdf();
+      const url = URL.createObjectURL(pdf);
+      if (tab) tab.location.href = url;
+      else saveBlob(pdf, `${selectedDocType.toLowerCase()}.pdf`);
+      setTimeout(() => URL.revokeObjectURL(url), 120_000);
+    } catch (err: any) {
+      tab?.close();
+      setValidationError(err.message || 'The document could not be printed.');
     }
   };
 
@@ -882,29 +1023,29 @@ export const MultiDocumentGeneratorStudio: React.FC = () => {
     ]);
     setCustomClosingText(targetState.customClosingText || 'We look forward to your continued contribution and success with {{company_name}}.');
 
-    setEmployeeName(targetState.employeeName || (newDocType === 'OFFER_LETTER' ? 'Sample Employee' : 'Jake Willms'));
-    setEmployeeCode(targetState.employeeCode || (newDocType === 'OFFER_LETTER' ? 'EMP-OFFER-001' : 'EMP-APPT-001'));
-    setSalutation(targetState.salutation || 'Mr.');
-    setDesignation(targetState.designation || (newDocType === 'OFFER_LETTER' ? 'IOT Developer' : 'Data Analyst'));
-    setDepartment(targetState.department || (newDocType === 'OFFER_LETTER' ? 'IoT & Embedded Engineering' : 'Engineering'));
-    setDocumentDate(targetState.documentDate || '31/08/2026');
-    setEmployeeAddress(targetState.employeeAddress || 'Flat 402, Green Park Avenue');
-    setCity(targetState.city || 'Navi Mumbai');
-    setState(targetState.state || 'Maharashtra');
-    setPincode(targetState.pincode || '400701');
-    setWorkLocation(targetState.workLocation || 'MIDC Industrial Area, Navi Mumbai');
-    setReportingManager(targetState.reportingManager || 'Engineering Manager');
-    setReportingTime(targetState.reportingTime || '9:30 AM');
+    setEmployeeName(targetState.employeeName ?? employeeName);
+    setEmployeeCode(targetState.employeeCode ?? employeeCode);
+    setSalutation(targetState.salutation ?? salutation);
+    setDesignation(targetState.designation ?? designation);
+    setDepartment(targetState.department ?? department);
+    setDocumentDate(targetState.documentDate ?? documentDate);
+    setEmployeeAddress(targetState.employeeAddress ?? employeeAddress);
+    setCity(targetState.city ?? city);
+    setState(targetState.state ?? state);
+    setPincode(targetState.pincode ?? pincode);
+    setWorkLocation(targetState.workLocation ?? workLocation);
+    setReportingManager(targetState.reportingManager ?? reportingManager);
+    setReportingTime(targetState.reportingTime ?? reportingTime);
     setProbationPeriod(targetState.probationPeriod || '6 months');
-    setWorkingHours(targetState.workingHours || '9:30 AM to 6:30 PM');
-    setWorkingDays(targetState.workingDays || 'Monday to Saturday');
+    setWorkingHours(targetState.workingHours ?? workingHours);
+    setWorkingDays(targetState.workingDays ?? workingDays);
 
-    setJoiningDate(targetState.joiningDate || '01/09/2026');
-    setLeavingDate(targetState.leavingDate || '31/08/2026');
-    setRelievingDate(targetState.relievingDate || '31/08/2026');
+    setJoiningDate(targetState.joiningDate ?? joiningDate);
+    setLeavingDate(targetState.leavingDate ?? leavingDate);
+    setRelievingDate(targetState.relievingDate ?? relievingDate);
     setResignationDate(targetState.resignationDate || '01/08/2026');
     setAcceptanceDate(targetState.acceptanceDate || '31/08/2026');
-    setExperiencePeriod(targetState.experiencePeriod || '3 Years');
+    setExperiencePeriod(targetState.experiencePeriod ?? experiencePeriod);
     setReasonForLeaving(targetState.reasonForLeaving || 'Personal reasons / Career advancement');
     setConductRating(targetState.conductRating || 'Good and Satisfactory');
     setPurposeText(targetState.purposeText || 'Official verification / Bank loan processing');
@@ -913,13 +1054,13 @@ export const MultiDocumentGeneratorStudio: React.FC = () => {
     setIssueDescription(targetState.issueDescription || 'It has been brought to management notice...');
     setResponseDeadlineHours(targetState.responseDeadlineHours || 48);
 
-    setMonthlyGross(targetState.monthlyGross !== undefined ? targetState.monthlyGross : 50000);
-    setAnnualCtc(targetState.annualCtc !== undefined ? targetState.annualCtc : 600000);
-    setBasicSalary(targetState.basicSalary !== undefined ? targetState.basicSalary : 25000);
-    setHra(targetState.hra !== undefined ? targetState.hra : 12500);
-    setConveyanceAllowance(targetState.conveyanceAllowance !== undefined ? targetState.conveyanceAllowance : 2500);
-    setSpecialAllowance(targetState.specialAllowance !== undefined ? targetState.specialAllowance : 5000);
-    setOtherAllowances(targetState.otherAllowances !== undefined ? targetState.otherAllowances : 5000);
+    setMonthlyGross(targetState.monthlyGross ?? monthlyGross);
+    setAnnualCtc(targetState.annualCtc ?? annualCtc);
+    setBasicSalary(targetState.basicSalary ?? basicSalary);
+    setHra(targetState.hra ?? hra);
+    setConveyanceAllowance(targetState.conveyanceAllowance ?? conveyanceAllowance);
+    setSpecialAllowance(targetState.specialAllowance ?? specialAllowance);
+    setOtherAllowances(targetState.otherAllowances ?? otherAllowances);
     setIncludeSalaryAnnexure(targetState.includeSalaryAnnexure !== undefined ? targetState.includeSalaryAnnexure : true);
 
     setSelectedDocType(newDocType);
@@ -927,33 +1068,76 @@ export const MultiDocumentGeneratorStudio: React.FC = () => {
     setSuccessMsg(null);
   };
 
-  const handleSaveCurrentTemplate = async () => {
-    setGenerating(true);
-    setValidationError(null);
-    setSuccessMsg(null);
+  /* ---- Reusable wording templates (per company and document type) ---- */
+  const templateContent = () => ({
+    letterTitle, customSubject, customOpeningText, customClauses, customClosingText,
+    probationPeriod, mainTasks, conductRating, purposeText, includeSalaryAnnexure,
+  });
+  const applyTemplate = (t: any) => {
+    const c = t?.content || {};
+    if (c.letterTitle !== undefined) setLetterTitle(c.letterTitle);
+    if (c.customSubject !== undefined) setCustomSubject(c.customSubject);
+    if (c.customOpeningText !== undefined) setCustomOpeningText(c.customOpeningText);
+    if (Array.isArray(c.customClauses)) setCustomClauses(c.customClauses);
+    if (c.customClosingText !== undefined) setCustomClosingText(c.customClosingText);
+    if (c.probationPeriod !== undefined) setProbationPeriod(c.probationPeriod);
+    if (c.mainTasks !== undefined) setMainTasks(c.mainTasks);
+    if (c.conductRating !== undefined) setConductRating(c.conductRating);
+    if (c.purposeText !== undefined) setPurposeText(c.purposeText);
+    if (typeof c.includeSalaryAnnexure === 'boolean') setIncludeSalaryAnnexure(c.includeSalaryAnnexure);
+    setActiveTemplateId(t.id);
+  };
+  const fetchTemplates = async (type: string, applyDefault: boolean) => {
     try {
-      const currentData = getPreviewData();
-      const res = await fetch('/api/v1/document-management/templates', {
-        method: 'POST',
+      const res = await fetch(`/api/v1/document-management/generator/templates?type=${type}`, { headers: getAuthHeaders() });
+      const json = await res.json();
+      if (!json.success) return;
+      setSavedTemplates(json.data);
+      setActiveTemplateId('');
+      const def = json.data.find((t: any) => t.isDefault);
+      if (applyDefault && def && !skipDefaultTemplate.current) {
+        applyTemplate(def);
+        setSuccessMsg(`Using your default template "${def.name}".`);
+      }
+    } catch {
+      /* templates are optional */
+    }
+  };
+  useEffect(() => {
+    fetchTemplates(selectedDocType, true);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selectedDocType]);
+
+  const handleSaveCurrentTemplate = async () => {
+    const current = savedTemplates.find((t) => t.id === activeTemplateId);
+    const name = window.prompt('Template name', current?.name || `${docTypeOptions.find((d) => d.type === selectedDocType)?.name || 'Document'} template`);
+    if (!name?.trim()) return;
+    const overwrite = current && current.name === name.trim();
+    const isDefault = window.confirm('Use this template by default for this document type?');
+    setValidationError(null);
+    try {
+      const res = await fetch(`/api/v1/document-management/generator/templates${overwrite ? `/${current.id}` : ''}`, {
+        method: overwrite ? 'PUT' : 'POST',
         headers: getAuthHeaders(),
-        body: JSON.stringify({
-          document_type: selectedDocType,
-          name: `${selectedDocType.replace('_', ' ')} Master Template`,
-          content: JSON.stringify(currentData),
-          changeSummary: `Updated template for ${selectedDocType}`,
-        }),
+        body: JSON.stringify({ documentType: selectedDocType, name: name.trim(), content: templateContent(), isDefault }),
       });
       const json = await res.json();
-      if (json.success) {
-        setSuccessMsg(`Template for ${selectedDocType} saved successfully (Version ${json.versionNumber || 1}).`);
-      } else {
-        setValidationError(json.error?.message || 'Failed to save template.');
-      }
+      if (!json.success) throw new Error(json.error?.message || 'The template could not be saved.');
+      await fetchTemplates(selectedDocType, false);
+      setActiveTemplateId(json.data.id);
+      setSuccessMsg(`Template "${json.data.name}" saved. Pick it from the template list next time.`);
     } catch (err: any) {
-      setValidationError(err.message || 'Error saving template.');
-    } finally {
-      setGenerating(false);
+      setValidationError(err.message);
     }
+  };
+
+  const handleDeleteTemplate = async () => {
+    const current = savedTemplates.find((t) => t.id === activeTemplateId);
+    if (!current || !window.confirm(`Delete the template "${current.name}"?`)) return;
+    const res = await fetch(`/api/v1/document-management/generator/templates/${current.id}`, { method: 'DELETE', headers: getAuthHeaders() });
+    const json = await res.json().catch(() => null);
+    if (!json?.success) return setValidationError(json?.error?.message || 'The template could not be deleted.');
+    fetchTemplates(selectedDocType, false);
   };
 
   const handleAddCustomClause = () => {
@@ -1121,6 +1305,7 @@ export const MultiDocumentGeneratorStudio: React.FC = () => {
       reasonForLeaving: interpolateTemplateString(reasonForLeaving || '', variableMap),
       purposeText: interpolateTemplateString(purposeText || '', variableMap),
       letterDate: documentDate,
+      offerTerms,
     };
   };
 
@@ -1144,108 +1329,23 @@ export const MultiDocumentGeneratorStudio: React.FC = () => {
 
   return (
     <div style={{ padding: '24px', maxWidth: '1680px', margin: '0 auto' }}>
-      {/* Studio Banner */}
-      <div
-        style={{
-          display: 'flex',
-          justifyContent: 'space-between',
-          alignItems: 'center',
-          marginBottom: '24px',
-          padding: '24px',
-          background: 'var(--bg-surface)',
-          borderRadius: 'var(--radius-xl)',
-          color: 'var(--text-primary)',
-          border: '1px solid var(--border-color)',
-          boxShadow: 'none',
-        }}
-      >
+      {/* Frappe-style page header */}
+      <div className="page-header" style={{ marginBottom: '8px' }}>
         <div>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
-            <div
-              style={{
-                width: '44px',
-                height: '44px',
-                borderRadius: 'var(--radius-lg)',
-                background: 'var(--primary-glow)',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                border: '1px solid var(--border-accent)',
-              }}
-            >
-              <Layers style={{ width: '24px', height: '24px', color: 'var(--primary-500)' }} />
-            </div>
-            <h1 style={{ fontSize: '24px', fontWeight: 800, margin: 0, letterSpacing: '-0.02em', color: 'var(--text-primary)' }}>
-              Multi-Document Generator Studio
-            </h1>
-          </div>
-          <p style={{ margin: '6px 0 0 56px', color: 'var(--text-secondary)', fontSize: '14px' }}>
-            Generate official, print-ready HR letters & certificates with live preview, version control, and template engine integration.
-          </p>
+          <h1 className="page-title">Document Generator</h1>
+          <p className="page-subtitle">Letters and certificates filled from employee, payroll and company records, with a live preview and a stored PDF.</p>
         </div>
-
-        {/* Tab Switcher */}
-        <div style={{ display: 'flex', gap: '8px', background: 'var(--bg-surface)', padding: '6px', borderRadius: 'var(--radius-lg)', border: '1px solid var(--border-color)' }}>
-          <button
-            onClick={() => setActiveMainTab('create')}
-            style={{
-              padding: '8px 16px',
-              borderRadius: 'var(--radius-md)',
-              border: 'none',
-              background: activeMainTab === 'create' ? 'var(--primary-500)' : 'transparent',
-              color: activeMainTab === 'create' ? 'var(--text-on-primary)' : 'var(--text-secondary)',
-              fontWeight: 600,
-              fontSize: '13px',
-              cursor: 'pointer',
-              display: 'flex',
-              alignItems: 'center',
-              gap: '6px',
-              transition: 'all 0.2s ease',
-            }}
-          >
-            <PlusCircle style={{ width: '16px', height: '16px' }} /> Generate Document
-          </button>
-
-          <button
-            onClick={() => setActiveMainTab('history')}
-            style={{
-              padding: '8px 16px',
-              borderRadius: 'var(--radius-md)',
-              border: 'none',
-              background: activeMainTab === 'history' ? 'var(--primary-500)' : 'transparent',
-              color: activeMainTab === 'history' ? 'var(--text-on-primary)' : 'var(--text-secondary)',
-              fontWeight: 600,
-              fontSize: '13px',
-              cursor: 'pointer',
-              display: 'flex',
-              alignItems: 'center',
-              gap: '6px',
-              transition: 'all 0.2s ease',
-            }}
-          >
-            <History style={{ width: '16px', height: '16px' }} /> Document History ({historyList.length})
-          </button>
-
-          <button
-            onClick={() => setActiveMainTab('templates')}
-            style={{
-              padding: '8px 16px',
-              borderRadius: 'var(--radius-md)',
-              border: 'none',
-              background: activeMainTab === 'templates' ? 'var(--primary-500)' : 'transparent',
-              color: activeMainTab === 'templates' ? 'var(--text-on-primary)' : 'var(--text-secondary)',
-              fontWeight: 600,
-              fontSize: '13px',
-              cursor: 'pointer',
-              display: 'flex',
-              alignItems: 'center',
-              gap: '6px',
-              transition: 'all 0.2s ease',
-            }}
-          >
-            <Settings style={{ width: '16px', height: '16px' }} /> Document Settings
-          </button>
-        </div>
+      </div>
+      <div style={{ marginBottom: '20px' }}>
+        <Tabs
+          activeTab={activeMainTab}
+          onChange={(id) => setActiveMainTab(id as any)}
+          tabs={[
+            { id: 'create', label: 'New document' },
+            { id: 'history', label: 'History', count: historyList.length },
+            { id: 'templates', label: 'Letterhead & settings' },
+          ]}
+        />
       </div>
 
       {validationError && (
@@ -1263,7 +1363,7 @@ export const MultiDocumentGeneratorStudio: React.FC = () => {
       {activeMainTab === 'create' && (
         <div>
           {/* Document Type Selector Dropdown */}
-          <Card style={{ marginBottom: '24px', borderLeft: '4px solid var(--primary-500)' }}>
+          <Card style={{ marginBottom: '24px' }}>
             <CardBody style={{ padding: '18px 24px', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '20px', flexWrap: 'wrap' }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: '14px' }}>
                 <div style={{ width: '42px', height: '42px', borderRadius: 'var(--radius-md)', background: 'var(--primary-glow)', display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--primary-500)' }}>
@@ -1309,7 +1409,7 @@ export const MultiDocumentGeneratorStudio: React.FC = () => {
           </Card>
 
           {/* Direct Inline Company Letterhead Upload & Active Status Bar */}
-          <Card style={{ marginBottom: '24px', borderLeft: '4px solid var(--success-text)', background: 'var(--success-bg)' }}>
+          <Card style={{ marginBottom: '24px' }}>
             <CardBody style={{ padding: '16px 24px', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '20px', flexWrap: 'wrap' }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: '14px' }}>
                 <div style={{ width: '42px', height: '42px', borderRadius: 'var(--radius-md)', background: activeLetterhead ? 'var(--success-bg)' : 'var(--error-bg)', display: 'flex', alignItems: 'center', justifyContent: 'center', color: activeLetterhead ? 'var(--success-text)' : 'var(--error-text)' }}>
@@ -1369,7 +1469,7 @@ export const MultiDocumentGeneratorStudio: React.FC = () => {
             {/* Left Column Form */}
             <div style={{ display: 'flex', flexDirection: 'column', gap: '20px' }}>
               {/* Option: Select Existing Employee / Filling Mode */}
-              <Card style={{ borderLeft: '4px solid var(--primary-500)', overflow: 'hidden' }}>
+              <Card style={{ overflow: 'hidden' }}>
                 <CardBody style={{ padding: '20px' }}>
                   <div style={{ marginBottom: '16px' }}>
                     <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '4px' }}>
@@ -1936,7 +2036,7 @@ export const MultiDocumentGeneratorStudio: React.FC = () => {
             </Card>
 
               {/* Section 3: Document Content & Clauses */}
-              <Card style={{ borderLeft: '4px solid #7C3AED' }}>
+              <Card>
                 <CardHeader
                   onClick={() => toggleSection('contentTerms')}
                   style={{
@@ -2597,24 +2697,45 @@ export const MultiDocumentGeneratorStudio: React.FC = () => {
                     <Button
                       variant="secondary"
                       size="sm"
-                      onClick={() => window.print()}
+                      onClick={handlePrint}
                       icon={<Printer style={{ width: '13px', height: '13px' }} />}
                       title="Print or export to PDF"
                       style={{ padding: '4px 10px', fontSize: '12px' }}
                     >
                       Print
                     </Button>
+                    <select
+                      className="dc-input"
+                      aria-label="Template"
+                      value={activeTemplateId}
+                      onChange={(e) => {
+                        const t = savedTemplates.find((x) => x.id === e.target.value);
+                        if (t) {
+                          applyTemplate(t);
+                          setSuccessMsg(`Template "${t.name}" applied.`);
+                        } else setActiveTemplateId('');
+                      }}
+                      style={{ maxWidth: '180px', height: '28px', fontSize: '12px' }}
+                    >
+                      <option value="">{savedTemplates.length ? 'Saved templates…' : 'No saved templates'}</option>
+                      {savedTemplates.map((t) => (
+                        <option key={t.id} value={t.id}>{t.name}{t.isDefault ? ' (default)' : ''}</option>
+                      ))}
+                    </select>
                     <Button
                       variant="secondary"
                       size="sm"
                       onClick={handleSaveCurrentTemplate}
-                      disabled={generating}
-                      title="Save as company master template"
+                      title="Save this wording (title, subject, clauses, closing) to reuse later"
                       style={{ padding: '4px 10px', fontSize: '12px' }}
                     >
-                      Save
+                      Save as template
                     </Button>
-                    <Badge variant="success" style={{ fontSize: '10px', padding: '3px 6px' }}>Print-Ready A4</Badge>
+                    {activeTemplateId && (
+                      <Button variant="ghost" size="sm" onClick={handleDeleteTemplate} style={{ padding: '4px 8px', fontSize: '12px' }}>
+                        Delete
+                      </Button>
+                    )}
                   </div>
 
                   {/* Right: Modern Segmented Zoom Controller */}
@@ -2722,13 +2843,13 @@ export const MultiDocumentGeneratorStudio: React.FC = () => {
                   minHeight: 0,
                   overflowY: 'auto',
                   overflowX: 'auto',
-                  background: '#1E293B',
+                  background: 'var(--bg-subtle)',
+                  border: '1px solid var(--border-color)',
                   padding: '16px',
-                  borderRadius: '12px',
+                  borderRadius: '8px',
                   display: 'flex',
                   flexDirection: 'column',
                   alignItems: 'center',
-                  boxShadow: 'inset 0 4px 14px rgba(0,0,0,0.4)',
                 }}
               >
                 {/* Floating Quick Full Screen Pill */}
@@ -2751,24 +2872,15 @@ export const MultiDocumentGeneratorStudio: React.FC = () => {
                       alignItems: 'center',
                       gap: '6px',
                       padding: '5px 12px',
-                      borderRadius: '16px',
-                      background: 'rgba(15, 23, 42, 0.85)',
-                      color: '#FFFFFF',
-                      border: '1px solid rgba(255, 255, 255, 0.2)',
-                      backdropFilter: 'blur(8px)',
-                      boxShadow: '0 2px 8px rgba(0, 0, 0, 0.3)',
+                      borderRadius: '6px',
+                      background: 'var(--bg-surface)',
+                      color: 'var(--text-primary)',
+                      border: '1px solid var(--border-color)',
+                      boxShadow: 'var(--shadow-sm)',
                       fontSize: '11px',
                       fontWeight: 600,
                       cursor: 'pointer',
                       transition: 'all 0.2s ease',
-                    }}
-                    onMouseEnter={(e) => {
-                      e.currentTarget.style.background = 'var(--primary-600, #7C3AED)';
-                      e.currentTarget.style.borderColor = 'rgba(255, 255, 255, 0.4)';
-                    }}
-                    onMouseLeave={(e) => {
-                      e.currentTarget.style.background = 'rgba(15, 23, 42, 0.85)';
-                      e.currentTarget.style.borderColor = 'rgba(255, 255, 255, 0.2)';
                     }}
                     title="Expand preview to full screen"
                   >
@@ -2781,6 +2893,13 @@ export const MultiDocumentGeneratorStudio: React.FC = () => {
               </div>
             </div>
 
+            {/* Unscaled copy used only while a PDF is being made (off-screen, not visible) */}
+            {pdfRendering && (
+              <div ref={pdfRootRef} aria-hidden="true" style={{ position: 'fixed', left: '-10000px', top: 0, width: '210mm', background: '#ffffff', zIndex: -1 }}>
+                <MultiDocumentPreview documentType={selectedDocType} data={getPreviewData()} scale={1} activeLetterhead={activeLetterhead} forPdf />
+              </div>
+            )}
+
             {/* 100vh Fullscreen Preview Modal */}
             {previewMode && (
               <div
@@ -2790,8 +2909,7 @@ export const MultiDocumentGeneratorStudio: React.FC = () => {
                   left: 0,
                   width: '100vw',
                   height: '100vh',
-                  backgroundColor: 'rgba(15, 23, 42, 0.96)',
-                  backdropFilter: 'blur(8px)',
+                  backgroundColor: 'var(--bg-subtle)',
                   zIndex: 99999,
                   display: 'flex',
                   flexDirection: 'column',
@@ -2806,23 +2924,23 @@ export const MultiDocumentGeneratorStudio: React.FC = () => {
                     display: 'flex',
                     alignItems: 'center',
                     justifyContent: 'space-between',
-                    background: '#0F172A',
-                    borderBottom: '1px solid #334155',
-                    color: '#FFFFFF',
+                    background: 'var(--bg-surface)',
+                    borderBottom: '1px solid var(--border-color)',
+                    color: 'var(--text-primary)',
                     flexShrink: 0,
                   }}
                 >
                   <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
-                    <FileText style={{ width: '20px', height: '20px', color: '#38BDF8' }} />
+                    <FileText style={{ width: '18px', height: '18px', color: 'var(--text-muted)' }} />
                     <span style={{ fontWeight: 700, fontSize: '15px' }}>
-                      {docTypeOptions.find((d) => d.type === selectedDocType)?.name || selectedDocType} — 100vh Fullscreen View
+                      {docTypeOptions.find((d) => d.type === selectedDocType)?.name || selectedDocType} — Preview
                     </span>
                     <Badge variant="info">Live Preview</Badge>
                   </div>
 
                   <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '6px', background: '#1E293B', padding: '4px 10px', borderRadius: '6px', border: '1px solid #334155' }}>
-                      <span style={{ fontSize: '12px', color: '#94A3B8' }}>Zoom: {Math.round(previewScale * 100)}%</span>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '6px', background: 'var(--bg-input)', padding: '4px 10px', borderRadius: '6px' }}>
+                      <span style={{ fontSize: '12px', color: 'var(--text-muted)' }}>Zoom: {Math.round(previewScale * 100)}%</span>
                       <Button variant="secondary" size="sm" onClick={() => setPreviewScale((s) => Math.max(0.4, Number((s - 0.1).toFixed(2))))}>-</Button>
                       <Button variant="secondary" size="sm" onClick={() => setPreviewScale(0.85)}>Fit</Button>
                       <Button variant="secondary" size="sm" onClick={() => setPreviewScale((s) => Math.min(1.5, Number((s + 0.1).toFixed(2))))}>+</Button>
@@ -2838,7 +2956,7 @@ export const MultiDocumentGeneratorStudio: React.FC = () => {
                       {generating ? 'Generating...' : 'Generate PDF'}
                     </Button>
 
-                    <Button variant="secondary" size="sm" onClick={() => window.print()} icon={<Printer style={{ width: '14px', height: '14px' }} />}>
+                    <Button variant="secondary" size="sm" onClick={handlePrint} icon={<Printer style={{ width: '14px', height: '14px' }} />}>
                       Print
                     </Button>
 
@@ -2847,9 +2965,8 @@ export const MultiDocumentGeneratorStudio: React.FC = () => {
                       size="sm"
                       onClick={() => setPreviewMode(false)}
                       icon={<Minimize2 style={{ width: '14px', height: '14px' }} />}
-                      style={{ background: '#DC2626', color: '#FFF', borderColor: '#DC2626', fontWeight: 600 }}
                     >
-                      Exit Full Screen
+                      Close
                     </Button>
                   </div>
                 </div>
@@ -2947,10 +3064,12 @@ export const MultiDocumentGeneratorStudio: React.FC = () => {
                             <Button
                               variant="secondary"
                               size="sm"
-                              onClick={() => window.open(item.pdfPath || '#', '_blank')}
+                              disabled={!item.hasPdf}
+                              title={item.hasPdf ? 'Open the stored PDF' : 'No PDF was stored for this older record. Regenerate it.'}
+                              onClick={() => openStoredPdf(item.id)}
                               icon={<Download style={{ width: '12px', height: '12px' }} />}
                             >
-                              Download
+                              PDF
                             </Button>
                           </div>
                         </Td>
@@ -2967,7 +3086,7 @@ export const MultiDocumentGeneratorStudio: React.FC = () => {
       {activeMainTab === 'templates' && (
         <div style={{ display: 'flex', flexDirection: 'column', gap: '24px' }}>
           {/* Company Letterhead Section */}
-          <Card style={{ borderLeft: '4px solid #3B82F6' }}>
+          <Card>
             <CardHeader>
               <CardTitle style={{ fontSize: '18px', display: 'flex', alignItems: 'center', gap: '10px' }}>
                 <FileText style={{ width: '20px', height: '20px', color: '#3B82F6' }} />

@@ -27,6 +27,8 @@ interface MultiDocumentPreviewProps {
   data: any;
   scale?: number;
   activeLetterhead?: CompanyLetterheadInfo | null;
+  /** Render for the PDF: no notice banner, no scaling */
+  forPdf?: boolean;
 }
 
 export const MultiDocumentPreview: React.FC<MultiDocumentPreviewProps> = ({
@@ -34,6 +36,7 @@ export const MultiDocumentPreview: React.FC<MultiDocumentPreviewProps> = ({
   data,
   scale = 1,
   activeLetterhead = null,
+  forPdf = false,
 }) => {
   const margins = activeLetterhead?.margins || { top: 25, bottom: 25, left: 20, right: 20 };
   const hasLetterhead = Boolean(activeLetterhead && activeLetterhead.fileUrl);
@@ -78,25 +81,25 @@ export const MultiDocumentPreview: React.FC<MultiDocumentPreviewProps> = ({
         width: '100%',
       }}
     >
-      {!hasLetterhead && (
+      {!hasLetterhead && !forPdf && (
         <div
           style={{
             maxWidth: '210mm',
             width: '100%',
             marginBottom: '16px',
             padding: '10px 16px',
-            backgroundColor: 'rgba(30, 41, 59, 0.85)',
-            border: '1px solid rgba(59, 130, 246, 0.4)',
+            backgroundColor: 'var(--info-bg)',
+            border: '1px solid var(--info-border)',
             borderRadius: '8px',
             fontSize: '12px',
-            color: '#93C5FD',
+            color: 'var(--info-text)',
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'space-between',
             backdropFilter: 'blur(4px)',
           }}
         >
-          <span>ℹ️ <strong style={{ color: '#BFDBFE' }}>No custom uploaded letterhead configured.</strong> Using standard company corporate letterhead format.</span>
+          <span><strong>No letterhead uploaded.</strong> The standard company header is used. Upload one under Letterhead &amp; settings.</span>
         </div>
       )}
 
