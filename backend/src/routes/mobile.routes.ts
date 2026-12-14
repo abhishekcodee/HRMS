@@ -6,6 +6,7 @@ import {
   getMobileDashboard,
   mobileCheckIn,
   mobileCheckOut,
+  getMobileAttendanceLocations,
   getMobileLeaveRequests,
   applyMobileLeave,
   getMobilePayslips,
@@ -25,6 +26,7 @@ mobileRouter.get('/dashboard', getMobileDashboard);
 // Mobile Attendance Clocking
 mobileRouter.post('/attendance/check-in', mobileCheckIn);
 mobileRouter.post('/attendance/check-out', mobileCheckOut);
+mobileRouter.get('/attendance/locations', getMobileAttendanceLocations);
 
 // Mobile Leave Management
 mobileRouter.get('/leave/my-requests', getMobileLeaveRequests);

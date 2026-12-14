@@ -145,7 +145,7 @@ class PinResolver {
  * Attendance computation
  * ------------------------------------------------------------------------- */
 
-interface ShiftRules {
+export interface ShiftRules {
   startMinutes: number;
   graceMinutes: number;
   fullDayHours: number;
@@ -155,7 +155,7 @@ interface ShiftRules {
   minHalfDayHours: number;
 }
 
-async function loadGlobalRules(db: Db, companyId?: string | null): Promise<ShiftRules> {
+export async function loadGlobalRules(db: Db, companyId?: string | null): Promise<ShiftRules> {
   const rules: ShiftRules = { startMinutes: 9 * 60, graceMinutes: 15, fullDayHours: 8, minFullDayHours: 6, minHalfDayHours: 3 };
   try {
     const v = await readSettings(['shiftStart', 'gracePeriod', 'fullDayHours', 'minFullDayHours', 'minHalfDayHours'], companyId, db as any);
@@ -168,7 +168,7 @@ async function loadGlobalRules(db: Db, companyId?: string | null): Promise<Shift
   return rules;
 }
 
-async function loadShiftStartForUser(db: Db, userId: string): Promise<number | null> {
+export async function loadShiftStartForUser(db: Db, userId: string): Promise<number | null> {
   try {
     const [rows]: any = await db.query(
       `SELECT ms.start_time FROM employee_profiles ep

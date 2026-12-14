@@ -14,6 +14,17 @@ import {
   getFeedLinkHandler,
   revokeFeedLinkHandler,
 } from './attendanceFeedController.js';
+import {
+  createLocation,
+  deactivateLocation,
+  getGeofenceSettingsHandler,
+  getLocationEmployees,
+  listLocations,
+  listPunchAttempts,
+  setLocationEmployees,
+  updateGeofenceSettingsHandler,
+  updateLocation,
+} from '../geofence/geofenceController.js';
 
 /**
  * Attendance Module Boundary
@@ -34,6 +45,17 @@ router.get('/regularizations', listRegularizations);
 router.post('/regularizations', createRegularization);
 router.patch('/regularizations/:id', requireHr, reviewRegularization);
 router.put('/manual', requireHr, setManualAttendance);
+
+// Geo-fenced mobile attendance: work locations, who may punch where, rules and punch-attempt report (HR only)
+router.get('/locations', requireHr, listLocations);
+router.post('/locations', requireHr, createLocation);
+router.patch('/locations/:id', requireHr, updateLocation);
+router.delete('/locations/:id', requireHr, deactivateLocation);
+router.get('/locations/:id/employees', requireHr, getLocationEmployees);
+router.put('/locations/:id/employees', requireHr, setLocationEmployees);
+router.get('/geofence-settings', requireHr, getGeofenceSettingsHandler);
+router.put('/geofence-settings', requireHr, updateGeofenceSettingsHandler);
+router.get('/punch-attempts', requireHr, listPunchAttempts);
 
 export const attendanceModule = {
   name: 'attendance',

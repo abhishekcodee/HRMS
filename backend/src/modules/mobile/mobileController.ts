@@ -3,6 +3,17 @@ import { v4 as uuidv4 } from 'uuid';
 import { pool } from '../../database/index.js';
 import { AuthRequest } from '../../middleware/authMiddleware.js';
 import { getTenantId } from '../../middleware/tenantMiddleware.js';
+import { nowInZone, previousDate } from '../geofence/geoMath.js';
+import {
+  PunchDecision,
+  ensureGeofenceSchema,
+  evaluatePunch,
+  loadAllowedLocations,
+  loadGeofenceSettings,
+  logPunchAttempt,
+  readPunchInput,
+} from '../geofence/geofenceService.js';
+import { loadGlobalRules, loadShiftStartForUser } from '../zkteco/zktecoController.js';
 
 /**
  * GET /api/v1/mobile/config
@@ -28,11 +39,13 @@ export async function getMobileConfig(req: AuthRequest, res: Response): Promise<
     };
 
     // Feature Flags (configurable per company)
+    const geo = await loadGeofenceSettings(companyId);
     const featureFlags = {
       attendance_enabled: true,
       leave_enabled: true,
       payroll_enabled: true,
       location_attendance_enabled: true,
+      location_attendance_required: geo.geofenceRequired,
       biometric_login_enabled: true,
       documents_enabled: true,
       chat_enabled: true,
@@ -78,7 +91,7 @@ export async function getMobileDashboard(req: AuthRequest, res: Response): Promi
     const userId = req.user?.id;
     const isEmployerOrAdmin = req.user?.role === 'admin' || req.user?.role === 'employer' || req.user?.role === 'super_admin';
 
-    const todayStr = new Date().toISOString().split('T')[0];
+    const todayStr = nowInZone((await loadGeofenceSettings(companyId)).timezone).date;
 
     if (isEmployerOrAdmin && req.query.mode !== 'employee') {
       // EMPLOYER / COMPANY ADMIN MOBILE DASHBOARD METRICS
@@ -228,157 +241,211 @@ export async function getMobileDashboard(req: AuthRequest, res: Response): Promi
   }
 }
 
+const fail = (res: Response, status: number, code: string, message: string, extra: Record<string, any> = {}) =>
+  res.status(status).json({ success: false, error: { code, message, ...extra } });
+
+async function writeAudit(req: AuthRequest, companyId: string | null, action: string, details: string) {
+  await pool.query(
+    `INSERT INTO audit_logs (id, company_id, user_id, user_email, role, action, details, ip_address)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+    [uuidv4(), companyId, req.user?.id, req.user?.email, req.user?.role, action, details.slice(0, 1000), req.ip || '127.0.0.1']
+  );
+}
+
+function locationNote(kind: 'Check-in' | 'Check-out', decision: PunchDecision, address?: string): string {
+  if (decision.latitude === null || decision.longitude === null) return `Mobile app ${kind.toLowerCase()} (no location)`;
+  const where = decision.match?.location ? ` at ${decision.match.location.name}` : '';
+  const acc = decision.accuracyM !== null ? ` ±${Math.round(decision.accuracyM)} m` : '';
+  return `Mobile ${kind}${where} · GPS (${decision.latitude.toFixed(6)}, ${decision.longitude.toFixed(6)})${acc}${address ? ` · ${String(address).slice(0, 200)}` : ''}`;
+}
+
+/**
+ * GET /api/v1/mobile/attendance/locations
+ * The employee's allowed punch locations and the company's geofence rules, so the app can show
+ * "You are 300 m from Head Office" before the employee taps Punch In.
+ */
+export async function getMobileAttendanceLocations(req: AuthRequest, res: Response): Promise<void> {
+  try {
+    const companyId = getTenantId(req);
+    const settings = await loadGeofenceSettings(companyId);
+    const locations = await loadAllowedLocations(companyId, req.user!.id);
+    res.json({
+      success: true,
+      data: {
+        geofenceRequired: settings.geofenceRequired,
+        geofenceCheckOut: settings.geofenceCheckOut,
+        maxAccuracyM: settings.geofenceMaxAccuracyM,
+        locations: locations.map((l) => ({ id: l.id, name: l.name, latitude: l.latitude, longitude: l.longitude, radiusM: l.radiusM })),
+      },
+    });
+  } catch (error) {
+    console.error('getMobileAttendanceLocations error:', error);
+    fail(res, 500, 'SERVER_ERROR', 'Failed to load attendance locations.');
+  }
+}
+
 /**
  * POST /api/v1/mobile/attendance/check-in
+ * Body: { latitude, longitude, accuracy, isMocked, address?, notes? }
+ * When the company has geofencing on, the punch is refused unless the phone is inside one of the
+ * employee's allowed locations. Every attempt is logged in attendance_punch_attempts.
  */
 export async function mobileCheckIn(req: AuthRequest, res: Response): Promise<void> {
   try {
-    const userId = req.user?.id;
+    await ensureGeofenceSchema();
+    const userId = req.user!.id;
     const companyId = getTenantId(req);
-    const { latitude, longitude, address, notes } = req.body;
+    const settings = await loadGeofenceSettings(companyId);
+    const now = nowInZone(settings.timezone);
 
-    const todayStr = new Date().toISOString().split('T')[0];
-    const nowTimeStr = new Date().toTimeString().split(' ')[0];
-
-    // Check if already checked in today
     const [existing]: any = await pool.query(
-      'SELECT id, clock_in, clock_out FROM attendance WHERE user_id = ? AND work_date = ?',
-      [userId, todayStr]
+      'SELECT id, clock_in, clock_out, source FROM attendance WHERE user_id = ? AND work_date = ? LIMIT 1',
+      [userId, now.date]
     );
-
     if (existing.length > 0 && existing[0].clock_in) {
-      res.status(400).json({
-        success: false,
-        error: { code: 'ALREADY_CLOCKED_IN', message: `You have already checked in today at ${existing[0].clock_in}.` },
-      });
-      return;
+      return void fail(res, 400, 'ALREADY_CLOCKED_IN', `You have already checked in today at ${String(existing[0].clock_in).slice(0, 5)}.`);
+    }
+    if (existing.length > 0 && ['MANUAL', 'REGULARIZED'].includes(String(existing[0].source || '').toUpperCase())) {
+      return void fail(res, 409, 'ATTENDANCE_LOCKED', 'HR has already set your attendance for today.');
     }
 
-    const attendanceId = existing.length > 0 ? existing[0].id : uuidv4();
-    const isLate = parseInt(nowTimeStr.split(':')[0], 10) >= 10; // After 10 AM is LATE
+    const input = readPunchInput(req.body);
+    const locations = await loadAllowedLocations(companyId, userId);
+    const decision = evaluatePunch(input, locations, settings);
+    await logPunchAttempt({ id: uuidv4(), companyId, userId, punchType: 'IN', workDate: now.date, punchTime: now.time, input, decision });
+
+    if (!decision.allowed) {
+      await writeAudit(req, companyId, 'MOBILE_CHECK_IN_REFUSED', `Mobile check-in refused (${decision.code}) at ${now.time}`);
+      return void fail(res, decision.httpStatus || 400, decision.code!, decision.message!, {
+        nearestLocation: decision.match?.nearest?.name ?? null,
+        distanceM: decision.match?.nearestDistanceM ?? null,
+      });
+    }
+
+    // Late from the employee's shift (or the company's default shift start) plus grace time
+    const rules = await loadGlobalRules(pool as any, companyId);
+    const userShiftStart = await loadShiftStartForUser(pool as any, userId);
+    const shiftStart = userShiftStart !== null && !isNaN(userShiftStart) ? userShiftStart : rules.startMinutes;
+    const lateBy = now.minutes - shiftStart;
+    const isLate = lateBy > rules.graceMinutes;
     const status = isLate ? 'LATE' : 'PRESENT';
+    const lateMinutes = isLate ? lateBy : 0;
+    const note = locationNote('Check-in', decision, req.body?.address) + (req.body?.notes ? ` · ${String(req.body.notes).slice(0, 200)}` : '');
+    const locId = decision.match?.location?.id || null;
 
-    const locationNote = latitude && longitude ? `GPS (${latitude}, ${longitude}) ${address || ''}` : (notes || 'Mobile App Check-In');
-
+    const attendanceId = existing.length > 0 ? existing[0].id : uuidv4();
     if (existing.length > 0) {
       await pool.query(
-        `UPDATE attendance 
-         SET clock_in = ?, status = ?, notes = ?, updated_at = NOW()
+        `UPDATE attendance
+         SET clock_in = ?, status = ?, late_minutes = ?, source = 'MOBILE', notes = ?,
+             check_in_lat = ?, check_in_lng = ?, check_in_accuracy_m = ?, check_in_location_id = ?,
+             company_id = COALESCE(company_id, ?)
          WHERE id = ?`,
-        [nowTimeStr, status, locationNote, attendanceId]
+        [now.time, status, lateMinutes, note, decision.latitude, decision.longitude, decision.accuracyM, locId, companyId, attendanceId]
       );
     } else {
       await pool.query(
-        `INSERT INTO attendance (id, company_id, user_id, work_date, clock_in, status, notes)
-         VALUES (?, ?, ?, ?, ?, ?, ?)`,
-        [attendanceId, companyId, userId, todayStr, nowTimeStr, status, locationNote]
+        `INSERT INTO attendance (id, company_id, user_id, work_date, clock_in, status, late_minutes, source, notes,
+                                 check_in_lat, check_in_lng, check_in_accuracy_m, check_in_location_id)
+         VALUES (?, ?, ?, ?, ?, ?, ?, 'MOBILE', ?, ?, ?, ?, ?)`,
+        [attendanceId, companyId, userId, now.date, now.time, status, lateMinutes, note, decision.latitude, decision.longitude, decision.accuracyM, locId]
       );
     }
 
-    // Audit log
-    await pool.query(
-      `INSERT INTO audit_logs (id, company_id, user_id, user_email, role, action, details, ip_address)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-      [
-        uuidv4(),
-        companyId,
-        userId,
-        req.user?.email,
-        req.user?.role,
-        'MOBILE_CHECK_IN',
-        `Mobile attendance Check-In recorded at ${nowTimeStr} (${status})`,
-        req.ip || '127.0.0.1',
-      ]
-    );
+    await writeAudit(req, companyId, 'MOBILE_CHECK_IN', `Mobile check-in at ${now.time} (${status})${decision.match?.location ? ` at ${decision.match.location.name}` : ''}`);
 
     res.json({
       success: true,
-      message: `Checked in successfully at ${nowTimeStr}! Status: ${status}`,
+      message: `Checked in at ${now.time.slice(0, 5)}${decision.match?.location ? ` at ${decision.match.location.name}` : ''}. Status: ${status}`,
       data: {
         attendanceId,
-        clockIn: nowTimeStr,
+        clockIn: now.time,
         status,
-        workDate: todayStr,
+        lateMinutes,
+        workDate: now.date,
+        location: decision.match?.location ? { id: decision.match.location.id, name: decision.match.location.name, distanceM: decision.match.distanceM } : null,
       },
     });
   } catch (error) {
     console.error('mobileCheckIn error:', error);
-    res.status(500).json({ success: false, error: { code: 'SERVER_ERROR', message: 'Failed to record mobile check-in.' } });
+    fail(res, 500, 'SERVER_ERROR', 'Failed to record mobile check-in.');
   }
 }
 
 /**
  * POST /api/v1/mobile/attendance/check-out
+ * Body: { latitude, longitude, accuracy, isMocked, address? }
+ * Closes today's open punch, or yesterday's when a night shift crosses midnight.
  */
 export async function mobileCheckOut(req: AuthRequest, res: Response): Promise<void> {
   try {
-    const userId = req.user?.id;
+    await ensureGeofenceSchema();
+    const userId = req.user!.id;
     const companyId = getTenantId(req);
+    const settings = await loadGeofenceSettings(companyId);
+    const now = nowInZone(settings.timezone);
 
-    const todayStr = new Date().toISOString().split('T')[0];
-    const nowTimeStr = new Date().toTimeString().split(' ')[0];
-
-    const [existing]: any = await pool.query(
-      'SELECT id, clock_in, clock_out FROM attendance WHERE user_id = ? AND work_date = ?',
-      [userId, todayStr]
+    const [rows]: any = await pool.query(
+      `SELECT id, work_date, clock_in, clock_out FROM attendance
+       WHERE user_id = ? AND work_date IN (?, ?) ORDER BY work_date DESC`,
+      [userId, now.date, previousDate(now.date)]
     );
+    // work_date is VARCHAR in the base schema, but normalise in case a database stores it as DATE
+    for (const r of rows) r.work_date = r.work_date instanceof Date ? nowInZone(settings.timezone, r.work_date).date : String(r.work_date).slice(0, 10);
+    const today = rows.find((r: any) => r.work_date === now.date);
+    const yesterdayOpen = rows.find((r: any) => r.work_date !== now.date && r.clock_in && !r.clock_out);
+    let open: any = null;
+    let crossesMidnight = false;
+    if (today?.clock_in && !today.clock_out) open = today;
+    else if (!today?.clock_in && yesterdayOpen) { open = yesterdayOpen; crossesMidnight = true; }
 
-    if (existing.length === 0 || !existing[0].clock_in) {
-      res.status(400).json({
-        success: false,
-        error: { code: 'NOT_CLOCKED_IN', message: 'You must check in first before checking out.' },
-      });
-      return;
+    if (!open) {
+      if (today?.clock_out) return void fail(res, 400, 'ALREADY_CLOCKED_OUT', `You have already checked out today at ${String(today.clock_out).slice(0, 5)}.`);
+      return void fail(res, 400, 'NOT_CLOCKED_IN', 'You must check in first before checking out.');
     }
 
-    if (existing[0].clock_out) {
-      res.status(400).json({
-        success: false,
-        error: { code: 'ALREADY_CLOCKED_OUT', message: `You have already checked out today at ${existing[0].clock_out}.` },
-      });
-      return;
+    const [ih, im] = String(open.clock_in).split(':').map(Number);
+    const workMinutes = now.minutes + (crossesMidnight ? 24 * 60 : 0) - (ih * 60 + im);
+    if (crossesMidnight && workMinutes > 20 * 60) {
+      return void fail(res, 400, 'NOT_CLOCKED_IN', 'You must check in first before checking out.');
     }
+    const workHours = Math.max(0, Math.round((workMinutes / 60) * 100) / 100);
 
-    // Calculate work hours
-    const clockInTime = new Date(`${todayStr}T${existing[0].clock_in}`);
-    const clockOutTime = new Date(`${todayStr}T${nowTimeStr}`);
-    const diffMs = clockOutTime.getTime() - clockInTime.getTime();
-    const workHours = (diffMs / (1000 * 60 * 60)).toFixed(2);
+    const input = readPunchInput(req.body);
+    const locations = await loadAllowedLocations(companyId, userId);
+    const decision = evaluatePunch(input, locations, settings.geofenceCheckOut ? settings : { ...settings, geofenceRequired: false });
+    await logPunchAttempt({ id: uuidv4(), companyId, userId, punchType: 'OUT', workDate: open.work_date, punchTime: now.time, input, decision });
+
+    if (!decision.allowed) {
+      await writeAudit(req, companyId, 'MOBILE_CHECK_OUT_REFUSED', `Mobile check-out refused (${decision.code}) at ${now.time}`);
+      return void fail(res, decision.httpStatus || 400, decision.code!, decision.message!, {
+        nearestLocation: decision.match?.nearest?.name ?? null,
+        distanceM: decision.match?.nearestDistanceM ?? null,
+      });
+    }
 
     await pool.query(
-      `UPDATE attendance 
-       SET clock_out = ?, work_hours = ?, updated_at = NOW()
+      `UPDATE attendance
+       SET clock_out = ?, work_hours = ?, check_out_lat = ?, check_out_lng = ?, check_out_accuracy_m = ?, check_out_location_id = ?
        WHERE id = ?`,
-      [nowTimeStr, workHours, existing[0].id]
+      [now.time, workHours, decision.latitude, decision.longitude, decision.accuracyM, decision.match?.location?.id || null, open.id]
     );
 
-    // Audit log
-    await pool.query(
-      `INSERT INTO audit_logs (id, company_id, user_id, user_email, role, action, details, ip_address)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-      [
-        uuidv4(),
-        companyId,
-        userId,
-        req.user?.email,
-        req.user?.role,
-        'MOBILE_CHECK_OUT',
-        `Mobile attendance Check-Out recorded at ${nowTimeStr} (${workHours} hrs)`,
-        req.ip || '127.0.0.1',
-      ]
-    );
+    await writeAudit(req, companyId, 'MOBILE_CHECK_OUT', `Mobile check-out at ${now.time} (${workHours} hrs)${decision.match?.location ? ` at ${decision.match.location.name}` : ''}`);
 
     res.json({
       success: true,
-      message: `Checked out successfully at ${nowTimeStr}! Total work time: ${workHours} hrs.`,
+      message: `Checked out at ${now.time.slice(0, 5)}. Total work time: ${workHours} hrs.`,
       data: {
-        clockOut: nowTimeStr,
-        workHours,
+        clockOut: now.time,
+        workHours: workHours.toFixed(2),
+        workDate: open.work_date,
+        location: decision.match?.location ? { id: decision.match.location.id, name: decision.match.location.name, distanceM: decision.match.distanceM } : null,
       },
     });
   } catch (error) {
     console.error('mobileCheckOut error:', error);
-    res.status(500).json({ success: false, error: { code: 'SERVER_ERROR', message: 'Failed to record mobile check-out.' } });
+    fail(res, 500, 'SERVER_ERROR', 'Failed to record mobile check-out.');
   }
 }
 
