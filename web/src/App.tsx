@@ -32,6 +32,7 @@ const AuditLogsPage = lazy(() => import('./pages/AuditLogsPage'));
 
 const SalarySlipBulkPage = lazy(() => import('./pages/SalarySlipBulkPage'));
 const BiometricDevicesPage = lazy(() => import('./pages/BiometricDevicesPage'));
+const GeoAttendancePage = lazy(() => import('./pages/GeoAttendancePage'));
 const CalendarPage = lazy(() => import('./pages/CalendarPage'));
 const ChatPage = lazy(() => import('./pages/ChatPage'));
 const PayrollProcessingPage = lazy(() => import('./pages/PayrollProcessingPage').then(m => ({ default: m.PayrollProcessingPage })));
@@ -152,6 +153,7 @@ export function App() {
                       <Route path="/attendance" element={<AttendancePage />} />
                       <Route path="/my-attendance" element={<AttendancePage />} />
                       <Route path="/biometrics" element={<ProtectedRoute hrOnly><BiometricDevicesPage /></ProtectedRoute>} />
+                      <Route path="/attendance/locations" element={<ProtectedRoute hrOnly><GeoAttendancePage /></ProtectedRoute>} />
                       
                       {/* Leave Management */}
                       <Route path="/leave" element={<LeavePage />} />
