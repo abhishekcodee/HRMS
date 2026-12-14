@@ -20,6 +20,7 @@ class ApiConfig {
   static String get mobileDashboard => '$baseUrl/mobile/dashboard';
   static String get checkIn => '$baseUrl/mobile/attendance/check-in';
   static String get checkOut => '$baseUrl/mobile/attendance/check-out';
+  static String get attendanceLocations => '$baseUrl/mobile/attendance/locations';
   static String get leaveRequests => '$baseUrl/mobile/leave/my-requests';
   static String get applyLeave => '$baseUrl/mobile/leave/apply';
   static String get payslips => '$baseUrl/mobile/payroll/my-payslips';

@@ -3,6 +3,7 @@ import 'package:provider/provider.dart';
 import 'package:google_fonts/google_fonts.dart';
 import '../../../providers/auth_provider.dart';
 import '../../../providers/dashboard_provider.dart';
+import '../../../core/location_service.dart';
 import '../attendance/attendance_screen.dart';
 import '../leave/leave_screen.dart';
 import '../payroll/payroll_screen.dart';
@@ -191,7 +192,11 @@ class _EmployeeDashboardScreenState extends State<EmployeeDashboardScreen> {
                               Expanded(
                                 child: ElevatedButton.icon(
                                   icon: const Icon(Icons.touch_app_rounded),
-                                  label: Text(today?.clockIn != null ? 'Checked In' : 'Clock In Now'),
+                                  label: Text(today?.clockIn != null
+                                      ? 'Checked In'
+                                      : dashProvider.isLocating && today?.clockIn == null
+                                          ? 'Getting location…'
+                                          : 'Clock In Now'),
                                   style: ElevatedButton.styleFrom(
                                     backgroundColor: Colors.white,
                                     foregroundColor: Theme.of(context).colorScheme.primary,
@@ -200,10 +205,13 @@ class _EmployeeDashboardScreenState extends State<EmployeeDashboardScreen> {
                                       ? null
                                       : () async {
                                           final ok = await dashProvider.checkIn();
-                                          if (ok && mounted) {
+                                          if (!mounted) return;
+                                          if (ok) {
                                             ScaffoldMessenger.of(context).showSnackBar(
                                               SnackBar(content: Text(dashProvider.successMessage ?? 'Checked in!')),
                                             );
+                                          } else {
+                                            await _showPunchError(context, dashProvider, 'Could not clock in');
                                           }
                                         },
                                 ),
@@ -212,7 +220,11 @@ class _EmployeeDashboardScreenState extends State<EmployeeDashboardScreen> {
                               Expanded(
                                 child: OutlinedButton.icon(
                                   icon: const Icon(Icons.exit_to_app_rounded),
-                                  label: Text(today?.clockOut != null ? 'Checked Out' : 'Clock Out'),
+                                  label: Text(today?.clockOut != null
+                                      ? 'Checked Out'
+                                      : dashProvider.isLocating && today?.clockIn != null
+                                          ? 'Getting location…'
+                                          : 'Clock Out'),
                                   style: OutlinedButton.styleFrom(
                                     foregroundColor: Colors.white,
                                     side: const BorderSide(color: Colors.white),
@@ -221,16 +233,35 @@ class _EmployeeDashboardScreenState extends State<EmployeeDashboardScreen> {
                                       ? null
                                       : () async {
                                           final ok = await dashProvider.checkOut();
-                                          if (ok && mounted) {
+                                          if (!mounted) return;
+                                          if (ok) {
                                             ScaffoldMessenger.of(context).showSnackBar(
                                               SnackBar(content: Text(dashProvider.successMessage ?? 'Checked out!')),
                                             );
+                                          } else {
+                                            await _showPunchError(context, dashProvider, 'Could not clock out');
                                           }
                                         },
                                 ),
                               ),
                             ],
                           ),
+                          if (dashProvider.geofence.required) ...[
+                            const SizedBox(height: 14),
+                            Row(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                const Icon(Icons.location_on_outlined, color: Colors.white70, size: 18),
+                                const SizedBox(width: 6),
+                                Expanded(
+                                  child: Text(
+                                    'Punch from: ${dashProvider.geofence.describeSites()}',
+                                    style: GoogleFonts.inter(color: Colors.white70, fontSize: 12),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ],
                         ],
                       ),
                     ),
@@ -298,6 +329,49 @@ class _EmployeeDashboardScreenState extends State<EmployeeDashboardScreen> {
               ),
             ),
     );
+  }
+
+  /// Explain why a punch failed and, where possible, offer the fix (turn on location, open settings).
+  Future<void> _showPunchError(BuildContext context, DashboardProvider provider, String title) async {
+    final problem = provider.locationProblem;
+    final code = provider.errorCode;
+    String? actionLabel;
+    Future<bool> Function()? action;
+    if (problem == LocationProblem.servicesOff) {
+      actionLabel = 'Turn on location';
+      action = LocationService.openLocationSettings;
+    } else if (problem == LocationProblem.deniedForever) {
+      actionLabel = 'Open settings';
+      action = LocationService.openAppSettings;
+    }
+    final outside = code == 'OUTSIDE_GEOFENCE';
+
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        icon: Icon(
+          outside || problem != null ? Icons.location_off_outlined : Icons.error_outline,
+          color: Theme.of(ctx).colorScheme.error,
+        ),
+        title: Text(outside ? 'Outside your work location' : title),
+        content: Text(provider.errorMessage ?? 'Something went wrong. Please try again.'),
+        actions: [
+          if (action != null)
+            TextButton(
+              onPressed: () {
+                Navigator.of(ctx).pop();
+                action!();
+              },
+              child: Text(actionLabel!),
+            ),
+          FilledButton(
+            onPressed: () => Navigator.of(ctx).pop(),
+            child: const Text('OK'),
+          ),
+        ],
+      ),
+    );
+    provider.clearMessages();
   }
 
   Widget _buildMenuTile(BuildContext context, IconData icon, String label, Color color) {

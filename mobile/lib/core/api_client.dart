@@ -47,8 +47,14 @@ class ApiClient {
     if (response.statusCode >= 200 && response.statusCode < 300) {
       return body;
     } else {
-      final message = body['error']?['message'] ?? 'An error occurred (${response.statusCode})';
-      throw ApiException(message, statusCode: response.statusCode);
+      final error = body is Map ? body['error'] : null;
+      final message = (error is Map ? error['message'] : null) ?? 'An error occurred (${response.statusCode})';
+      throw ApiException(
+        message,
+        statusCode: response.statusCode,
+        code: error is Map ? error['code']?.toString() : null,
+        details: error is Map ? Map<String, dynamic>.from(error) : const {},
+      );
     }
   }
 }
@@ -57,7 +63,13 @@ class ApiException implements Exception {
   final String message;
   final int statusCode;
 
-  ApiException(this.message, {this.statusCode = 500});
+  /// Machine-readable error code from the API, e.g. OUTSIDE_GEOFENCE
+  final String? code;
+
+  /// The full error object (may include nearestLocation and distanceM)
+  final Map<String, dynamic> details;
+
+  ApiException(this.message, {this.statusCode = 500, this.code, this.details = const {}});
 
   @override
   String toString() => message;
